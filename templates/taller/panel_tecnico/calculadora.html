@@ -275,7 +275,7 @@
               </td>
               <td>
                 {% if t.venta_id %}
-                  <span class="badge-venta-id"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+                  <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
                 {% else %}
                   <span class="badge-venta-pending"><i class="bi bi-clock"></i> Pendiente</span>
                 {% endif %}
@@ -320,7 +320,7 @@
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0;">
               <input type="checkbox" class="calc-chk calc-chk-mob" data-id="{{ t.id }}" checked onchange="handleItemCheck('{{ t.id }}', this.checked)">
               {% if t.venta_id %}
-                <span class="badge-venta-id"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+                <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
               {% else %}
                 <span class="badge-venta-pending"><i class="bi bi-clock"></i> Pendiente</span>
               {% endif %}

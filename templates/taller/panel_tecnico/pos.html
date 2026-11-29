@@ -46,7 +46,7 @@
       {% for t in lista_pos %}
         <tr class="row-item" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }} {{ t.vehiculo|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
           <td>
-            <span class="badge-venta-id" title="ID de la venta en POS"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+            <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
           </td>
           <td>
             <strong style="font-family:monospace; font-size:0.88rem;">{{ t.numero }}</strong>
@@ -94,7 +94,7 @@
   {% for t in lista_pos %}
     <div class="mcard pos-mcard" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }} {{ t.vehiculo|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
       <div class="mcard-head">
-        <span class="badge-venta-id"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+        <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
         <span class="badge-tag-tipo pos"><i class="bi bi-lightning-charge"></i> {{ t.numero }}</span>
       </div>
 

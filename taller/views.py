@@ -2554,6 +2554,67 @@ def _resumen_cuenta_tecnico(tecnico):
     }
 
 
+@login_required
+def factura_detalle_json(request, venta_id):
+    """Factura completa (items, totales, moto) para el modal de los paneles.
+    Admin: cualquiera. Técnico: solo facturas donde participó."""
+    from ventas.models import Venta
+    venta = get_object_or_404(
+        Venta.objects.select_related('cliente', 'usuario', 'orden_trabajo'), pk=venta_id)
+    es_admin = request.user.is_staff or request.user.is_superuser
+    tecnico = getattr(request.user, 'tecnico', None)
+    orden = venta.orden_trabajo or OrdenTrabajo.objects.filter(venta=venta).first()
+    if not es_admin:
+        participa = tecnico is not None and (
+            venta.detalleventa_set.filter(tecnico=tecnico).exists() or
+            OrdenTrabajo.objects.filter(venta=venta).filter(
+                Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)).exists()
+        )
+        if not participa:
+            return JsonResponse({'ok': False, 'error': 'Sin acceso a esta factura'}, status=403)
+
+    marca, modelo, color = venta.moto_marca, venta.moto_modelo, venta.moto_color
+    placa = ''
+    if orden:
+        marca = marca or orden.moto_marca or ''
+        modelo = modelo or orden.moto_modelo or ''
+        color = color or orden.moto_color or ''
+        placa = orden.moto_placa or ''
+
+    items = []
+    for d in venta.detalleventa_set.select_related('producto', 'tipo_servicio', 'servicio', 'tecnico'):
+        if d.es_servicio:
+            nombre = d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else (d.servicio.nombre if d.servicio else 'Servicio'))
+        else:
+            nombre = d.producto.nombre if d.producto else (d.nombre_personalizado or 'Producto')
+        items.append({
+            'nombre': nombre,
+            'tipo': 'Servicio' if d.es_servicio else 'Producto',
+            'cantidad': float(d.cantidad),
+            'precio': float(d.precio_unitario),
+            'descuento': float(d.descuento or 0),
+            'iva': float(d.iva or 0),
+            'total': float(d.total),
+            'tecnico': d.tecnico.get_nombre_completo() if d.tecnico and hasattr(d.tecnico, 'get_nombre_completo') else (str(d.tecnico) if d.tecnico else ''),
+        })
+
+    fecha = timezone.localtime(venta.fecha_hora) if venta.fecha_hora else None
+    return JsonResponse({
+        'ok': True,
+        'numero': venta.numero_factura,
+        'fecha': fecha.strftime('%d/%m/%Y %H:%M') if fecha else '',
+        'estado': venta.get_estado_display(),
+        'tipo_pago': venta.get_tipo_pago_display(),
+        'cliente': venta.cliente.get_nombre_completo() if venta.cliente else 'Consumidor Final',
+        'orden': orden.numero_orden if orden else '',
+        'moto': {'marca': marca or '', 'modelo': modelo or '', 'color': color or '', 'placa': placa},
+        'items': items,
+        'subtotal': float(venta.subtotal), 'descuento': float(venta.descuento or 0),
+        'iva': float(venta.iva), 'total': float(venta.total),
+        'observaciones': venta.observaciones or '',
+    })
+
+
 @admin_requerido
 def cuenta_tecnico(request, pk):
     """Página (admin) para gestionar liquidaciones semanales de un técnico."""
@@ -2608,32 +2669,45 @@ def cuenta_tecnico(request, pk):
         fecha_orden = orden.fecha_completado or (orden.venta.fecha_hora if orden.venta else None) or orden.fecha_entrega or orden.fecha_ingreso
         cliente_str = orden.cliente.get_nombre_completo() if orden.cliente else '—'
         vehiculo_str = f"{orden.moto_marca or ''} {orden.moto_modelo or ''}".strip()
+        if orden.moto_color:
+            vehiculo_str = f"{vehiculo_str} · {orden.moto_color}" if vehiculo_str else orden.moto_color
         if orden.moto_placa:
             vehiculo_str = f"{vehiculo_str} ({orden.moto_placa})" if vehiculo_str else orden.moto_placa
         servicios_tec = [s for s in orden.servicios.all()
             if (s.tecnico_asignado_id == tecnico.id) or (s.tecnico_asignado_id is None and orden.tecnico_principal_id == tecnico.id)]
 
         if servicios_tec:
+            detalle_serv = []
             for s in servicios_tec:
-                val = s.precio_servicio or Decimal('0')
-                lista_ordenes.append({
-                    'tipo': 'ORDEN', 'venta_id': orden.venta_id, 'numero': orden.numero_orden,
-                    'fecha': fecha_orden, 'cliente': cliente_str, 'vehiculo': vehiculo_str,
-                    'servicio': s.nombre_servicio_personalizado or (s.tipo_servicio.nombre if s.tipo_servicio else 'Servicio de Taller'),
-                    'valor': val, 'comision': val * factor,
-                    'liquidada': orden.comision_liquidada, 'estado_orden': orden.get_estado_display(),
+                v = s.precio_servicio or Decimal('0')
+                detalle_serv.append({
+                    'nombre': s.nombre_servicio_personalizado or (s.tipo_servicio.nombre if s.tipo_servicio else 'Servicio de Taller'),
+                    'valor': v, 'comision': v * factor,
                 })
-        elif orden.tecnico_principal_id == tecnico.id and (orden.precio_mano_obra and orden.precio_mano_obra > 0):
-            val = orden.precio_mano_obra
+            val = sum((x['valor'] for x in detalle_serv), Decimal('0'))
             lista_ordenes.append({
                 'tipo': 'ORDEN', 'venta_id': orden.venta_id, 'numero': orden.numero_orden,
+                'factura': orden.venta.numero_factura if orden.venta else None,
                 'fecha': fecha_orden, 'cliente': cliente_str, 'vehiculo': vehiculo_str,
-                'servicio': f"Mano de obra - {orden.motivo_ingreso[:50]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}",
+                'servicio': detalle_serv[0]['nombre'] if len(detalle_serv) == 1 else f"{len(detalle_serv)} servicios",
+                'servicios': detalle_serv, 'n_servicios': len(detalle_serv),
+                'valor': val, 'comision': val * factor,
+                'liquidada': orden.comision_liquidada, 'estado_orden': orden.get_estado_display(),
+            })
+        elif orden.tecnico_principal_id == tecnico.id and (orden.precio_mano_obra and orden.precio_mano_obra > 0):
+            val = orden.precio_mano_obra
+            nombre_mo = f"Mano de obra - {orden.motivo_ingreso[:50]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}"
+            lista_ordenes.append({
+                'tipo': 'ORDEN', 'venta_id': orden.venta_id, 'numero': orden.numero_orden,
+                'factura': orden.venta.numero_factura if orden.venta else None,
+                'fecha': fecha_orden, 'cliente': cliente_str, 'vehiculo': vehiculo_str,
+                'servicio': nombre_mo,
+                'servicios': [{'nombre': nombre_mo, 'valor': val, 'comision': val * factor}], 'n_servicios': 1,
                 'valor': val, 'comision': val * factor,
                 'liquidada': orden.comision_liquidada, 'estado_orden': orden.get_estado_display(),
             })
 
-    # ---- Servicios de POS de esta semana ----
+    # ---- Servicios de POS de esta semana (una fila por factura) ----
     serv_pos = DetalleVenta.objects.filter(
         tecnico=tecnico, es_servicio=True,
         venta__estado='COMPLETADA',
@@ -2644,17 +2718,34 @@ def cuenta_tecnico(request, pk):
         serv_pos = serv_pos.exclude(venta_id__in=ordenes_venta_ids)
 
     lista_pos = []
-    for d in serv_pos:
+    pos_por_venta = {}
+    for d in serv_pos.order_by('venta__fecha_hora', 'id'):
         val = _base_comision_detalle(d)
-        lista_pos.append({
-            'tipo': 'POS', 'venta_id': d.venta_id,
-            'numero': d.venta.numero_factura or f"POS #{d.venta_id}",
-            'fecha': d.venta.fecha_hora,
-            'cliente': d.venta.cliente.get_nombre_completo() if d.venta.cliente else 'Consumidor Final',
-            'servicio': d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else 'Servicio Rápido POS'),
+        item = {
+            'nombre': d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else 'Servicio Rápido POS'),
             'valor': val, 'comision': val * factor,
-            'liquidada': d.comision_liquidada,
-        })
+        }
+        g = pos_por_venta.get(d.venta_id)
+        if g is None:
+            g = {
+                'tipo': 'POS', 'venta_id': d.venta_id,
+                'numero': d.venta.numero_factura or f"POS #{d.venta_id}",
+                'factura': d.venta.numero_factura,
+                'fecha': d.venta.fecha_hora,
+                'cliente': d.venta.cliente.get_nombre_completo() if d.venta.cliente else 'Consumidor Final',
+                'vehiculo': d.venta.moto_descripcion or '—',
+                'servicios': [], 'valor': Decimal('0'), 'comision': Decimal('0'),
+                'liquidada': True,
+            }
+            pos_por_venta[d.venta_id] = g
+            lista_pos.append(g)
+        g['servicios'].append(item)
+        g['valor'] += val
+        g['comision'] += item['comision']
+        g['liquidada'] = g['liquidada'] and d.comision_liquidada
+    for g in lista_pos:
+        g['n_servicios'] = len(g['servicios'])
+        g['servicio'] = g['servicios'][0]['nombre'] if g['n_servicios'] == 1 else f"{g['n_servicios']} servicios"
 
     todos = sorted(lista_ordenes + lista_pos, key=lambda x: (x['fecha'] or inicio), reverse=True)
 
@@ -2687,7 +2778,7 @@ def cuenta_tecnico(request, pk):
         'inicio': inicio, 'fin': fin,
         'total_ordenes': len(lista_ordenes),
         'total_pos': len(lista_pos),
-        'total_servicios': len(todos),
+        'total_servicios': sum(t['n_servicios'] for t in todos),
         'base_ordenes': base_ord, 'comision_ordenes': com_ord,
         'base_pos': base_pos, 'comision_pos': com_pos,
         'neto_total': neto_total, 'comision_total': com_total,

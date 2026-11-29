@@ -1,0 +1,77 @@
+{# Modal compartido: factura completa. Abrir con cualquier elemento que tenga data-factura="<venta_id>" #}
+<style>
+  .js-factura { cursor: pointer; }
+  .js-factura:hover { filter: brightness(.95); text-decoration: underline; }
+  #fmOverlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 3000; padding: 12px; }
+  #fmOverlay.open { display: flex; }
+  #fmBox { background: #fff; color: #0f172a; width: 100%; max-width: 640px; max-height: 90vh; overflow: auto; border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+  .fm-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; background: #fff; }
+  .fm-head h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+  .fm-x { border: 0; background: transparent; font-size: 1.5rem; line-height: 1; cursor: pointer; color: #64748b; }
+  .fm-body { padding: 16px 18px; font-size: .86rem; }
+  .fm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 14px; }
+  .fm-grid span { display: block; font-size: .68rem; text-transform: uppercase; font-weight: 800; color: #64748b; }
+  .fm-grid b { font-weight: 700; }
+  .fm-moto { grid-column: 1 / -1; background: #f1f5f9; border-radius: 10px; padding: 8px 12px; }
+  .fm-table { width: 100%; border-collapse: collapse; }
+  .fm-table th { font-size: .68rem; text-transform: uppercase; color: #64748b; text-align: left; padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
+  .fm-table td { padding: 7px 4px; border-bottom: 1px dashed #e2e8f0; vertical-align: top; }
+  .fm-table .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fm-tag { font-size: .62rem; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: #e0f2fe; color: #0369a1; }
+  .fm-tag.p { background: #fef3c7; color: #92400e; }
+  .fm-tot { margin: 12px 0 0 auto; max-width: 260px; }
+  .fm-tot div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .fm-tot .g { border-top: 2px solid #0f172a; margin-top: 4px; padding-top: 6px; font-weight: 900; font-size: 1rem; }
+  @media (max-width: 520px) { .fm-grid { grid-template-columns: 1fr; } }
+</style>
+<div id="fmOverlay" role="dialog" aria-modal="true" aria-label="Factura">
+  <div id="fmBox">
+    <div class="fm-head"><h3 id="fmTitle">Factura</h3><button class="fm-x" type="button" aria-label="Cerrar" onclick="fmClose()">&times;</button></div>
+    <div class="fm-body" id="fmBody"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var URL_T = "{% url 'taller:factura_detalle_json' 0 %}";
+  var ov = document.getElementById('fmOverlay'), body = document.getElementById('fmBody'), title = document.getElementById('fmTitle');
+  function m(n) { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function e(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+  window.fmClose = function () { ov.classList.remove('open'); };
+  ov.addEventListener('click', function (ev) { if (ev.target === ov) fmClose(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') fmClose(); });
+  document.addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-factura]');
+    if (!el || !el.dataset.factura) return;
+    ev.preventDefault();
+    title.textContent = 'Factura';
+    body.innerHTML = '<p style="color:#64748b">Cargando…</p>';
+    ov.classList.add('open');
+    fetch(URL_T.replace(/0\/$/, el.dataset.factura + '/'), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { body.innerHTML = '<p style="color:#b91c1c">' + e(d.error || 'No se pudo cargar') + '</p>'; return; }
+        title.textContent = 'Factura ' + d.numero;
+        var mo = d.moto, moto = [mo.marca, mo.modelo].filter(Boolean).join(' ');
+        var h = '<div class="fm-grid">' +
+          '<div><span>Fecha</span><b>' + e(d.fecha) + '</b></div><div><span>Estado</span><b>' + e(d.estado) + '</b></div>' +
+          '<div><span>Cliente</span><b>' + e(d.cliente) + '</b></div><div><span>Pago</span><b>' + e(d.tipo_pago) + '</b></div>' +
+          (d.orden ? '<div><span>Orden de trabajo</span><b>' + e(d.orden) + '</b></div>' : '') +
+          ((moto || mo.color || mo.placa) ? '<div class="fm-moto"><span>Moto</span><b>' +
+            '<div><span style="display:inline">Marca:</span> ' + e(mo.marca || '—') + ' &nbsp; <span style="display:inline">Modelo:</span> ' + e(mo.modelo || '—') +
+            ' &nbsp; <span style="display:inline">Color:</span> ' + e(mo.color || '—') + (mo.placa ? ' &nbsp; <span style="display:inline">Placa:</span> ' + e(mo.placa) : '') + '</div></b></div>' : '') +
+          '</div><div style="overflow-x:auto"><table class="fm-table"><thead><tr><th>Descripción</th><th class="n">Cant.</th><th class="n">P. Unit.</th><th class="n">Total</th></tr></thead><tbody>';
+        d.items.forEach(function (i) {
+          h += '<tr><td><span class="fm-tag ' + (i.tipo === 'Producto' ? 'p' : '') + '">' + e(i.tipo) + '</span> ' + e(i.nombre) +
+            (i.tecnico ? '<div style="font-size:.72rem;color:#64748b">Técnico: ' + e(i.tecnico) + '</div>' : '') + '</td>' +
+            '<td class="n">' + i.cantidad + '</td><td class="n">' + m(i.precio) + '</td><td class="n"><b>' + m(i.total) + '</b></td></tr>';
+        });
+        h += '</tbody></table></div><div class="fm-tot"><div><span>Subtotal</span><span>' + m(d.subtotal) + '</span></div>' +
+          (d.descuento ? '<div><span>Descuento</span><span>-' + m(d.descuento) + '</span></div>' : '') +
+          '<div><span>IVA</span><span>' + m(d.iva) + '</span></div><div class="g"><span>Total</span><span>' + m(d.total) + '</span></div></div>' +
+          (d.observaciones ? '<p style="margin-top:12px;color:#64748b">' + e(d.observaciones) + '</p>' : '');
+        body.innerHTML = h;
+      })
+      .catch(function () { body.innerHTML = '<p style="color:#b91c1c">Error de conexión. Intenta de nuevo.</p>'; });
+  });
+})();
+</script>

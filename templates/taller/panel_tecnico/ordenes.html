@@ -49,7 +49,7 @@
         <tr class="row-item" data-search="{{ t.venta_id|default:'' }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.vehiculo|lower }} {{ t.servicio|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
           <td>
             {% if t.venta_id %}
-              <span class="badge-venta-id" title="ID de la venta en POS"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+              <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
             {% else %}
               <span class="badge-venta-pending" title="Aún no facturada en caja"><i class="bi bi-clock"></i> Pendiente</span>
             {% endif %}
@@ -111,7 +111,7 @@
       <div class="mcard-head">
         <div>
           {% if t.venta_id %}
-            <span class="badge-venta-id"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
+            <span class="badge-venta-id js-factura" data-factura="{{ t.venta_id }}" title="Ver factura completa"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
           {% else %}
             <span class="badge-venta-pending"><i class="bi bi-clock"></i> Pendiente</span>
           {% endif %}

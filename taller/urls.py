@@ -25,6 +25,7 @@ urlpatterns = [
     path('mi-panel/pos/', views.panel_tecnico, {'seccion': 'pos'}, name='panel_tecnico_pos'),
     path('mi-panel/cuenta/', views.panel_tecnico, {'seccion': 'cuenta'}, name='panel_tecnico_cuenta'),
     path('mi-panel/perfil/', views.panel_tecnico, {'seccion': 'perfil'}, name='panel_tecnico_perfil'),
+    path('mi-panel/factura/<int:venta_id>/', views.factura_detalle_json, name='factura_detalle_json'),
     path('mi-panel/rendimiento/', views.panel_tecnico, {'seccion': 'rendimiento'}, name='panel_tecnico_rendimiento'),
     path('rendimiento/', views.rendimiento_tecnicos, name='rendimiento_tecnicos'),
     path('ranking/datos/', views.ranking_datos, name='ranking_datos'),
