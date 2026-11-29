@@ -1196,6 +1196,16 @@
                 </div>
             </div>
 
+            <!-- Moto atendida (opcional, solo control interno: no va al SRI) -->
+            <div class="cart-section">
+                <div class="section-title">Moto <small class="text-muted">(opcional)</small></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+                    <input type="text" id="motoMarca" class="form-control form-control-sm" maxlength="60" placeholder="Marca" autocomplete="off">
+                    <input type="text" id="motoModelo" class="form-control form-control-sm" maxlength="60" placeholder="Modelo" autocomplete="off">
+                    <input type="text" id="motoColor" class="form-control form-control-sm" maxlength="40" placeholder="Color" autocomplete="off">
+                </div>
+            </div>
+
             <!-- Método de Pago -->
             <div class="cart-section">
                 <div class="section-title d-flex justify-content-between align-items-center">
@@ -2880,6 +2890,9 @@
             order_id: selectedOrderIdElement ? selectedOrderIdElement.value || null : null,
             imprimir: selectedPrintType !== 'none',
             tipo_impresion: selectedPrintType === 'ticket' ? 'ticket' : 'factura',
+            moto_marca: (document.getElementById('motoMarca')?.value || '').trim(),
+            moto_modelo: (document.getElementById('motoModelo')?.value || '').trim(),
+            moto_color: (document.getElementById('motoColor')?.value || '').trim(),
             observaciones: currentOrderInfo ? ('Orden de trabajo ' + currentOrderInfo.numero + (currentOrderInfo.vehiculo ? ' - ' + currentOrderInfo.vehiculo : '')) : ''
         };
 
@@ -2904,6 +2917,14 @@
                         total_amount: (data.total !== undefined && data.total !== null) ? Number(data.total) : total,
                         venta_id: data.venta_id
                     };
+
+                    // La venta se guardó, pero la auditoría de cuadre encontró algo: avisar al cajero.
+                    if (data.advertencias && data.advertencias.length) {
+                        alert('ATENCION: la venta quedó guardada, pero el sistema detectó un descuadre.\n\n'
+                            + data.advertencias.join('\n')
+                            + '\n\nAnota el número de factura (' + (data.numero_factura || data.invoice_number || data.venta_id)
+                            + ') y avisa al administrador antes de seguir cobrando.');
+                    }
 
                     showToast('✅ Venta procesada exitosamente', 'success');
 
@@ -3010,6 +3031,8 @@
 
         if (selectedCustomerIdElement) selectedCustomerIdElement.value = '';
         if (selectedOrderIdElement) selectedOrderIdElement.value = '';
+
+        ['motoMarca','motoModelo','motoColor'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
 
         const customerNameElement = document.getElementById('customerName');
         const customerIDElement = document.getElementById('customerID');

@@ -225,6 +225,9 @@ class TicketThermalService:
         lines.append(f"Cliente: {venta.cliente.get_nombre_completo()[:width-9]}")
         if venta.cliente.identificacion != '9999999999':
             lines.append(f"CI/RUC: {venta.cliente.identificacion}")
+        # Moto atendida (opcional, solo control interno)
+        if getattr(venta, 'moto_descripcion', ''):
+            lines.append(f"Moto: {venta.moto_descripcion[:width-6]}")
         
         # VENDEDOR RESALTADO
         lines.append(separator_line(width))

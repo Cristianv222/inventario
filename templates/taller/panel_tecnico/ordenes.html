@@ -46,7 +46,7 @@
     </thead>
     <tbody>
       {% for t in lista_ordenes %}
-        <tr class="row-item" data-search="{{ t.venta_id|default:'' }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.vehiculo|lower }} {{ t.servicio|lower }}">
+        <tr class="row-item" data-search="{{ t.venta_id|default:'' }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.vehiculo|lower }} {{ t.servicio|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
           <td>
             {% if t.venta_id %}
               <span class="badge-venta-id" title="ID de la venta en POS"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
@@ -71,7 +71,7 @@
             <div><i class="bi bi-scooter text-primary"></i> <strong>{{ t.vehiculo }}</strong></div>
           </td>
           <td>
-            <strong style="color:var(--text);">{{ t.servicio }}</strong>
+            {% include "taller/panel_tecnico/_servicios_detalle.html" %}
             <div style="font-size:0.72rem; color:var(--text-muted);"><i class="bi bi-check2"></i> Mano de obra pura (sin repuestos)</div>
           </td>
           <td class="num" style="font-weight:700; font-size:0.92rem;">
@@ -107,7 +107,7 @@
 <!-- Vista Móvil: Tarjetas -->
 <div class="mobile-cards-wrap" id="cardsOrdenes">
   {% for t in lista_ordenes %}
-    <div class="mcard orden-mcard" data-search="{{ t.venta_id|default:'' }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.vehiculo|lower }} {{ t.servicio|lower }}">
+    <div class="mcard orden-mcard" data-search="{{ t.venta_id|default:'' }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.vehiculo|lower }} {{ t.servicio|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
       <div class="mcard-head">
         <div>
           {% if t.venta_id %}
@@ -119,7 +119,7 @@
         <span class="badge-tag-tipo orden"><i class="bi bi-tools"></i> {{ t.numero }}</span>
       </div>
 
-      <div class="mcard-title">{{ t.servicio }}</div>
+      <div class="mcard-title">{% include "taller/panel_tecnico/_servicios_detalle.html" %}</div>
 
       <div class="mcard-meta">
         <span><i class="bi bi-clock"></i> {{ t.fecha|date:"d/m H:i" }}</span>

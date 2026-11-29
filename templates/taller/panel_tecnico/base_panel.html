@@ -640,6 +640,14 @@
     background: var(--surface-subtle);
   }
   .mcard-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .svc-details summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+  .svc-details summary::-webkit-details-marker { display: none; }
+  .svc-chev { font-size: 0.7rem; color: var(--text-muted); transition: transform .15s; }
+  .svc-details[open] .svc-chev { transform: rotate(180deg); }
+  .svc-list { list-style: none; margin: 6px 0 2px; padding: 6px 10px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; font-size: 0.8rem; font-weight: 600; }
+  .svc-list li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+  .svc-val { font-weight: 800; white-space: nowrap; }
+  .svc-moto { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
   .mcard-title { font-size: 0.92rem; font-weight: 800; margin: 4px 0 6px; }
   .mcard-meta { font-size: 0.76rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
   .mcard-foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border); padding-top: 8px; }

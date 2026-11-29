@@ -1,0 +1,17 @@
+{% load humanize %}
+<details class="svc-details">
+  <summary>
+    <strong>{{ t.servicio }}</strong>
+    {% if t.n_servicios > 1 %}<i class="bi bi-chevron-down svc-chev"></i>{% endif %}
+  </summary>
+  {% if t.n_servicios > 1 %}
+  <ul class="svc-list">
+    {% for sv in t.servicios %}
+      <li><span>{{ sv.nombre }}</span><span class="svc-val">${{ sv.valor|floatformat:2|intcomma }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</details>
+{% if t.vehiculo and t.vehiculo != '—' %}
+  <div class="svc-moto"><i class="bi bi-scooter"></i> {{ t.vehiculo }}</div>
+{% endif %}

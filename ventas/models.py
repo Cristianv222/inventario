@@ -39,6 +39,12 @@ class Venta(models.Model):
     observaciones = models.TextField(blank=True, null=True)
     datos_pago = models.CharField(max_length=255, blank=True, null=True)
     numero_autorizacion = models.CharField(max_length=50, blank=True, null=True)
+
+    # Datos de la moto atendida (opcionales). Solo control interno del taller / ticket:
+    # NO se envían al SRI.
+    moto_marca = models.CharField(max_length=60, blank=True, default='')
+    moto_modelo = models.CharField(max_length=60, blank=True, default='')
+    moto_color = models.CharField(max_length=40, blank=True, default='')
     
     # ⭐ NUEVO CAMPO para vinculación con orden de trabajo
     orden_trabajo = models.ForeignKey(
@@ -84,6 +90,14 @@ class Venta(models.Model):
             return True
         return False
     
+    @property
+    def moto_descripcion(self):
+        """'Marca Modelo - Color' con lo que se haya capturado ('' si nada)."""
+        base = f"{self.moto_marca} {self.moto_modelo}".strip()
+        if self.moto_color:
+            base = f"{base} - {self.moto_color}" if base else self.moto_color
+        return base
+
     def get_total_servicios_sin_iva(self):
         """Calcula el total de servicios sin IVA"""
         return self.detalleventa_set.filter(

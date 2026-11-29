@@ -127,6 +127,20 @@ def procesar_factura_electronica(comprobante_id):
 
         clave_acceso = comprobante.clave_acceso
 
+        # 1.5 COMPROBAR que el XML coincide con la venta guardada antes de firmar/enviar.
+        #     Si no cuadra, NO se envía al SRI: queda en ERROR con el motivo a la vista.
+        if not comprobante.xml_firmado and comprobante.xml_generado:
+            from ventas.auditoria import problemas_xml
+            probs = problemas_xml(venta, comprobante.xml_generado)
+            if probs:
+                detalle = ' | '.join(probs)
+                comprobante.estado = 'ERROR'
+                comprobante.mensajes_error = 'NO SE ENVIO AL SRI (no cuadra con la venta): ' + detalle
+                comprobante.save(update_fields=['estado', 'mensajes_error'])
+                logger.error(f"AUDITORIA_SRI|venta={venta.pk}|factura={venta.numero_factura}|BLOQUEADA|{detalle}")
+                notificar_monitor(comprobante, "BLOQUEADA: el XML no cuadra con la venta")
+                return False
+
         # 2. FIRMAR XML (solo si aún no está firmado)
         if not comprobante.xml_firmado:
             notificar_monitor(comprobante, "Firmando XML...")

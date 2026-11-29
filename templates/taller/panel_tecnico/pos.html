@@ -44,7 +44,7 @@
     </thead>
     <tbody>
       {% for t in lista_pos %}
-        <tr class="row-item" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }}">
+        <tr class="row-item" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }} {{ t.vehiculo|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
           <td>
             <span class="badge-venta-id" title="ID de la venta en POS"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
           </td>
@@ -59,7 +59,7 @@
             <div style="font-weight:800;">{{ t.cliente }}</div>
           </td>
           <td>
-            <strong style="color:var(--text);">{{ t.servicio }}</strong>
+            {% include "taller/panel_tecnico/_servicios_detalle.html" %}
             <div style="font-size:0.72rem; color:var(--text-muted);"><i class="bi bi-lightning-charge"></i> Servicio directo de mostrador</div>
           </td>
           <td class="num" style="font-weight:700; font-size:0.92rem;">
@@ -92,13 +92,13 @@
 <!-- Vista Móvil: Tarjetas -->
 <div class="mobile-cards-wrap" id="cardsPos">
   {% for t in lista_pos %}
-    <div class="mcard pos-mcard" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }}">
+    <div class="mcard pos-mcard" data-search="{{ t.venta_id }} {{ t.numero|lower }} {{ t.cliente|lower }} {{ t.servicio|lower }} {{ t.vehiculo|lower }}{% for sv in t.servicios %} {{ sv.nombre|lower }}{% endfor %}">
       <div class="mcard-head">
         <span class="badge-venta-id"><i class="bi bi-receipt"></i> Venta #{{ t.venta_id }}</span>
         <span class="badge-tag-tipo pos"><i class="bi bi-lightning-charge"></i> {{ t.numero }}</span>
       </div>
 
-      <div class="mcard-title">{{ t.servicio }}</div>
+      <div class="mcard-title">{% include "taller/panel_tecnico/_servicios_detalle.html" %}</div>
 
       <div class="mcard-meta">
         <span><i class="bi bi-clock"></i> {{ t.fecha|date:"d/m H:i" }}</span>

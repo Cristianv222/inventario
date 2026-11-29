@@ -33,6 +33,7 @@ from .models import Devolucion, DetalleDevolucion
 # Electronic Invoicing
 from electronic_invoicing.models import ComprobanteElectronico, PuntoEmision
 from electronic_invoicing.tasks import procesar_factura_electronica
+from .auditoria import auditar_venta, problemas_xml
 
 logger = logging.getLogger(__name__)
 
@@ -1194,8 +1195,10 @@ def api_procesar_venta_pos_mejorado(request):
             descuento=Decimal(str(data.get('discount_amount', '0.00'))),
             total=Decimal(str(data.get('total_amount', '0.00'))),
             tipo_pago=data.get('payment_method') or 'EFECTIVO',
-            observaciones=data.get('observaciones') or ''
-
+            observaciones=data.get('observaciones') or '',
+            moto_marca=(data.get('moto_marca') or (orden.moto_marca if orden else '') or '').strip()[:60],
+            moto_modelo=(data.get('moto_modelo') or (orden.moto_modelo if orden else '') or '').strip()[:60],
+            moto_color=(data.get('moto_color') or (orden.moto_color if orden else '') or '').strip()[:40],
         )
         
         # Procesar items de la venta
@@ -1368,6 +1371,9 @@ def api_procesar_venta_pos_mejorado(request):
         # Si no coincide, se revierte TODO (venta, líneas y stock) y no se imprime nada.
         _verificar_total_cliente(data, venta, venta.detalleventa_set.count())
 
+        # Auditoria: una linea de log por venta (buscar "AUDITORIA_VENTA") y aviso si lo guardado no cuadra.
+        advertencias = auditar_venta(venta, total_pantalla=data.get('total_amount'))
+
         # ⭐ INTEGRACIÓN: Facturación Electrónica SRI — TODAS las ventas se facturan.
         try:
             from electronic_invoicing.models import SRIConfig
@@ -1388,14 +1394,29 @@ def api_procesar_venta_pos_mejorado(request):
                 # Generar la clave de acceso de forma SÍNCRONA (cálculo puro, sin
                 # red) para que el ticket la pueda imprimir de inmediato. Si algo
                 # falla aquí, NO se rompe la venta ni la impresión.
+                xml_ok = True
                 try:
                     from electronic_invoicing.tasks import generar_xml_y_clave
                     generar_xml_y_clave(comprobante)
+                    # Comprobar que el XML que iria al SRI coincide con lo guardado (y consigo mismo).
+                    comprobante.refresh_from_db()
+                    probs_xml = problemas_xml(venta, comprobante.xml_generado)
+                    if probs_xml:
+                        xml_ok = False
+                        detalle = ' | '.join(probs_xml)
+                        comprobante.estado = 'ERROR'
+                        comprobante.mensajes_error = 'NO SE ENVIO AL SRI (no cuadra con la venta): ' + detalle
+                        comprobante.save(update_fields=['estado', 'mensajes_error'])
+                        logger.error(f"AUDITORIA_SRI|venta={venta.pk}|factura={venta.numero_factura}|BLOQUEADA|{detalle}")
+                        advertencias.append('La factura electronica NO se envio al SRI porque no cuadra con la venta: ' + detalle)
+                    else:
+                        logger.info(f"AUDITORIA_SRI|venta={venta.pk}|factura={venta.numero_factura}|XML_OK|total={venta.total}")
                 except Exception as e:
                     logger.error(f"No se pudo pre-generar la clave de acceso: {e}")
-                # Disparar tarea asíncrona (firma + envío + autorización SRI)
-                procesar_factura_electronica.delay(comprobante.id)
-                logger.info(f"Facturación electrónica programada para venta {venta.id}")
+                # Disparar tarea asíncrona (firma + envío + autorización SRI) solo si el XML cuadra
+                if xml_ok:
+                    procesar_factura_electronica.delay(comprobante.id)
+                    logger.info(f"Facturación electrónica programada para venta {venta.id}")
         except Exception as e:
             logger.error(f"Error al iniciar facturación electrónica: {str(e)}")
 
@@ -1467,7 +1488,8 @@ def api_procesar_venta_pos_mejorado(request):
             'total': str(venta.total),
             'message': 'Venta procesada correctamente',
             'print_result': print_result,
-            'email_sent': email_sent
+            'email_sent': email_sent,
+            'advertencias': advertencias
         })
         
     except TotalDiscrepancia as e:

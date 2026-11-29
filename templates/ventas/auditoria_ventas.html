@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Auditoría de ventas - OPENMOTORS{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-0"><i class="fas fa-clipboard-check me-2 text-primary"></i>Auditoría de ventas</h3>
+      <p class="text-muted small mb-0">Comprueba que lo cobrado, lo guardado y lo enviado al SRI sea el mismo valor.</p>
+    </div>
+    <a class="btn btn-outline-success"
+       href="?desde={{ desde|date:'Y-m-d' }}&hasta={{ hasta|date:'Y-m-d' }}{% if solo_problemas %}&solo_problemas=1{% endif %}&export=csv">
+      <i class="fas fa-file-csv me-1"></i>Descargar CSV
+    </a>
+  </div>
+
+  {% if aviso %}<div class="alert alert-warning py-2 small">{{ aviso }}</div>{% endif %}
+
+  <!-- Filtros -->
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body row g-3 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-bold mb-1">Desde</label>
+        <input type="date" name="desde" class="form-control" value="{{ desde|date:'Y-m-d' }}">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-bold mb-1">Hasta</label>
+        <input type="date" name="hasta" class="form-control" value="{{ hasta|date:'Y-m-d' }}">
+      </div>
+      <div class="col-12 col-md-3">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="solo_problemas" value="1" id="soloProblemas" {% if solo_problemas %}checked{% endif %}>
+          <label class="form-check-label small fw-bold" for="soloProblemas">Mostrar solo ventas con hallazgos</label>
+        </div>
+      </div>
+      <div class="col-12 col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-grow-1"><i class="fas fa-magnifying-glass me-1"></i>Revisar</button>
+        <a href="{% url 'ventas:auditoria_ventas' %}" class="btn btn-light" title="Restablecer"><i class="fas fa-rotate-left"></i></a>
+      </div>
+    </div>
+  </form>
+
+  <!-- Indicadores -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg">
+      <div class="card shadow-sm h-100"><div class="card-body">
+        <div class="text-muted small fw-bold text-uppercase">Ventas revisadas</div>
+        <div class="fs-3 fw-bold">{{ k.revisadas }}</div>
+        <div class="small text-muted">{{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-lg">
+      <div class="card shadow-sm h-100 {% if k.descuadre %}border-danger{% endif %}"><div class="card-body">
+        <div class="text-muted small fw-bold text-uppercase">Con descuadre</div>
+        <div class="fs-3 fw-bold {% if k.descuadre %}text-danger{% else %}text-success{% endif %}">{{ k.descuadre }}</div>
+        <div class="small text-muted">Cabecera, líneas o XML no coinciden</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-lg">
+      <div class="card shadow-sm h-100 {% if k.desfase %}border-warning{% endif %}"><div class="card-body">
+        <div class="text-muted small fw-bold text-uppercase">Desfase de IVA</div>
+        <div class="fs-3 fw-bold {% if k.desfase %}text-warning{% else %}text-success{% endif %}">{{ k.desfase }}</div>
+        <div class="small text-muted">Estimado: <strong>${{ k.total_desfase|floatformat:2 }}</strong> cobrado de más</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-lg">
+      <div class="card shadow-sm h-100 {% if k.sri_malo %}border-danger{% endif %}"><div class="card-body">
+        <div class="text-muted small fw-bold text-uppercase">Factura SRI con error</div>
+        <div class="fs-3 fw-bold {% if k.sri_malo %}text-danger{% else %}text-success{% endif %}">{{ k.sri_malo }}</div>
+        <div class="small text-muted">Error, rechazada o devuelta</div>
+      </div></div>
+    </div>
+    <div class="col-12 col-lg">
+      <div class="card shadow-sm h-100"><div class="card-body">
+        <div class="text-muted small fw-bold text-uppercase">Sin factura electrónica</div>
+        <div class="fs-3 fw-bold">{{ k.sin_factura }}</div>
+        <div class="small text-muted">Ventas sin comprobante</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Explicación -->
+  <details class="mb-3">
+    <summary class="small fw-bold text-primary" style="cursor:pointer;"><i class="fas fa-circle-info me-1"></i>¿Qué significa cada hallazgo?</summary>
+    <div class="card card-body small mt-2">
+      <p class="mb-1"><span class="badge bg-danger">Descuadre</span> El total guardado de la venta no es la suma de sus líneas, o el XML de la factura electrónica no coincide con la venta guardada. Una factura con descuadre <strong>no se envía al SRI</strong>.</p>
+      <p class="mb-1"><span class="badge bg-warning text-dark">Desfase de IVA</span> Error antiguo del POS: cobraba el precio completo del producto, pero guardaba el precio dividido entre 1,15 (sin IVA). La diferencia es <strong>estimada</strong>: asume que se cobró el precio de lista; si hubo descuentos o precios editados es aproximada.</p>
+      <p class="mb-0"><span class="badge bg-secondary">SRI</span> Estado de la factura electrónica y su ambiente (Producción o Pruebas). Las facturas en Pruebas no tienen validez tributaria.</p>
+    </div>
+  </details>
+
+  <!-- Resultados -->
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Fecha</th>
+            <th>Factura</th>
+            <th>Cajero / Cliente</th>
+            <th class="text-end">Total guardado</th>
+            <th>SRI</th>
+            <th>Hallazgos</th>
+            <th class="text-end">Desfase estimado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in filas %}
+          <tr>
+            <td class="small text-nowrap">{{ f.hora|date:"d/m/Y" }}<br><span class="text-muted">{{ f.hora|date:"H:i" }}</span></td>
+            <td class="fw-bold text-nowrap">
+              <a href="{% url 'ventas:detalle_venta' f.venta.pk %}" class="text-decoration-none">{{ f.venta.numero_factura }}</a>
+            </td>
+            <td class="small">{{ f.cajero }}<br><span class="text-muted">{{ f.cliente }}</span></td>
+            <td class="text-end fw-bold">${{ f.venta.total|floatformat:2 }}</td>
+            <td class="small text-nowrap">
+              <span class="badge {% if f.sri_estado == 'AUTORIZADO' %}bg-success{% elif f.sri_estado == 'ERROR' or f.sri_estado == 'RECHAZADO' or f.sri_estado == 'DEVUELTO' %}bg-danger{% elif f.sri_estado == 'SIN FACTURA' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">{{ f.sri_estado }}</span>
+              {% if f.comp %}<br><span class="text-muted">{{ f.sri_ambiente }}</span>{% endif %}
+            </td>
+            <td class="small">
+              {% if f.problemas_venta or f.problemas_xml %}
+                <span class="badge bg-danger mb-1">Descuadre</span>
+                <ul class="mb-1 ps-3">
+                  {% for p in f.problemas_venta %}<li>{{ p }}</li>{% endfor %}
+                  {% for p in f.problemas_xml %}<li>SRI: {{ p }}</li>{% endfor %}
+                </ul>
+              {% endif %}
+              {% if f.desfase > 0 %}
+                <span class="badge bg-warning text-dark mb-1">Desfase de IVA</span>
+                <div class="text-muted">{{ f.productos_desfase|join:", " }}</div>
+              {% endif %}
+              {% if f.comp and f.comp.mensajes_error and f.sri_estado == 'ERROR' %}
+                <div class="text-danger mt-1">{{ f.comp.mensajes_error|truncatechars:160 }}</div>
+              {% endif %}
+              {% if not f.tiene_problema %}<span class="badge bg-success">Cuadra</span>{% endif %}
+            </td>
+            <td class="text-end">{% if f.desfase > 0 %}<strong class="text-warning">${{ f.desfase|floatformat:2 }}</strong>{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center py-5">
+              <i class="fas fa-circle-check text-success fs-2 mb-2 d-block"></i>
+              <div class="fw-bold">Sin hallazgos en este periodo</div>
+              <div class="small text-muted">{{ k.revisadas }} venta(s) revisada(s): todo cuadra.</div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if recortado %}
+    <div class="card-footer small text-muted">Se muestran las primeras {{ max_filas }} ventas. Descarga el CSV o acorta el rango para ver el resto.</div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

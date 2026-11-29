@@ -364,8 +364,13 @@
                             </small>
                         </td>
                         <td>
-                            <div class="fw-bold">{{ orden.moto.placa }}</div>
-                            <small class="text-muted">{{ orden.moto.marca }} {{ orden.moto.modelo }}</small>
+                            <div class="fw-bold"><i class="fas fa-motorcycle me-1 text-primary"></i>{{ orden.moto_marca }} {{ orden.moto_modelo }}</div>
+                            <small class="text-muted">
+                                {% if orden.moto_placa %}<span class="badge bg-dark me-1">{{ orden.moto_placa }}</span>{% endif %}
+                                {% if orden.moto_color %}{{ orden.moto_color }}{% endif %}
+                                {% if orden.moto_cilindraje %}· {{ orden.moto_cilindraje }}{% endif %}
+                                {% if orden.moto_año %}· {{ orden.moto_año }}{% endif %}
+                            </small>
                         </td>
                         <td>
                             <div class="d-flex align-items-center">

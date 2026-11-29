@@ -1983,29 +1983,42 @@ def panel_tecnico(request, seccion='calculadora'):
         if not vehiculo_str:
             vehiculo_str = '—'
 
+        if orden.moto_color:
+            vehiculo_str = f"{vehiculo_str} · {orden.moto_color}" if vehiculo_str != '—' else orden.moto_color
+
         if servicios_orden_tec:
+            # Una sola fila por orden/factura; los servicios van adentro (se despliegan al hacer clic)
+            detalle_serv = []
             for s in servicios_orden_tec:
-                val = s.precio_servicio or Decimal('0')
-                com = val * factor
-                lista_ordenes_semana.append({
-                    'id': f"ORD-{orden.id}-{s.id}",
-                    'tipo': 'ORDEN',
-                    'tipo_label': 'Orden de Taller',
-                    'orden_id': orden.id,
-                    'venta_id': orden.venta_id,
-                    'numero': orden.numero_orden,
-                    'factura': orden.venta.numero_factura if orden.venta else None,
-                    'fecha': fecha_orden,
-                    'fecha_date': fecha_orden_date,
-                    'cliente': cliente_str,
-                    'vehiculo': vehiculo_str,
-                    'servicio': s.nombre_servicio_personalizado or (s.tipo_servicio.nombre if s.tipo_servicio else 'Servicio de Taller'),
-                    'valor': val,
-                    'comision': com,
-                    'liquidada': orden.comision_liquidada,
-                    'estado_orden': orden.get_estado_display(),
-                    'facturado': orden.facturado or (orden.venta is not None),
+                v = s.precio_servicio or Decimal('0')
+                detalle_serv.append({
+                    'nombre': s.nombre_servicio_personalizado or (s.tipo_servicio.nombre if s.tipo_servicio else 'Servicio de Taller'),
+                    'valor': v,
+                    'comision': v * factor,
                 })
+            val = sum((x['valor'] for x in detalle_serv), Decimal('0'))
+            com = sum((x['comision'] for x in detalle_serv), Decimal('0'))
+            lista_ordenes_semana.append({
+                'id': f"ORD-{orden.id}",
+                'tipo': 'ORDEN',
+                'tipo_label': 'Orden de Taller',
+                'orden_id': orden.id,
+                'venta_id': orden.venta_id,
+                'numero': orden.numero_orden,
+                'factura': orden.venta.numero_factura if orden.venta else None,
+                'fecha': fecha_orden,
+                'fecha_date': fecha_orden_date,
+                'cliente': cliente_str,
+                'vehiculo': vehiculo_str,
+                'servicio': detalle_serv[0]['nombre'] if len(detalle_serv) == 1 else f"{len(detalle_serv)} servicios",
+                'servicios': detalle_serv,
+                'n_servicios': len(detalle_serv),
+                'valor': val,
+                'comision': com,
+                'liquidada': orden.comision_liquidada,
+                'estado_orden': orden.get_estado_display(),
+                'facturado': orden.facturado or (orden.venta is not None),
+            })
         elif orden.tecnico_principal_id == tecnico.id and (orden.precio_mano_obra and orden.precio_mano_obra > 0):
             val = orden.precio_mano_obra
             com = val * factor
@@ -2022,6 +2035,11 @@ def panel_tecnico(request, seccion='calculadora'):
                 'cliente': cliente_str,
                 'vehiculo': vehiculo_str,
                 'servicio': f"Mano de obra - {orden.motivo_ingreso[:60]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}",
+                'servicios': [{
+                    'nombre': f"Mano de obra - {orden.motivo_ingreso[:60]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}",
+                    'valor': val, 'comision': com,
+                }],
+                'n_servicios': 1,
                 'valor': val,
                 'comision': com,
                 'liquidada': orden.comision_liquidada,
@@ -2045,31 +2063,48 @@ def panel_tecnico(request, seccion='calculadora'):
         serv_pos_sem = serv_pos_sem.exclude(venta_id__in=ordenes_venta_ids)
 
     lista_pos_semana = []
-    for d in serv_pos_sem:
-        fecha_pos = d.venta.fecha_hora
-        fecha_pos_date = timezone.localtime(fecha_pos).date() if fecha_pos else inicio
+    pos_por_venta = {}
+    for d in serv_pos_sem.order_by('venta__fecha_hora', 'id'):
         val = _base_comision_detalle(d)
         com = val * factor
-        lista_pos_semana.append({
-            'id': f"POS-{d.id}",
-            'tipo': 'POS',
-            'tipo_label': 'Mecánica Rápida (POS)',
-            'orden_id': None,
-            'venta_id': d.venta_id,
-            'detalle_id': d.id,
-            'numero': d.venta.numero_factura or f"POS #{d.venta_id}",
-            'factura': d.venta.numero_factura,
-            'fecha': fecha_pos,
-            'fecha_date': fecha_pos_date,
-            'cliente': d.venta.cliente.get_nombre_completo() if d.venta.cliente else 'Consumidor Final',
-            'vehiculo': '—',
-            'servicio': d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else 'Servicio Rápido POS'),
+        item_serv = {
+            'nombre': d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else 'Servicio Rápido POS'),
             'valor': val,
             'comision': com,
             'liquidada': d.comision_liquidada,
-            'estado_orden': 'Completada',
-            'facturado': True,
-        })
+        }
+        g = pos_por_venta.get(d.venta_id)
+        if g is None:
+            fecha_pos = d.venta.fecha_hora
+            fecha_pos_date = timezone.localtime(fecha_pos).date() if fecha_pos else inicio
+            g = {
+                'id': f"POS-{d.venta_id}",
+                'tipo': 'POS',
+                'tipo_label': 'Mecánica Rápida (POS)',
+                'orden_id': None,
+                'venta_id': d.venta_id,
+                'numero': d.venta.numero_factura or f"POS #{d.venta_id}",
+                'factura': d.venta.numero_factura,
+                'fecha': fecha_pos,
+                'fecha_date': fecha_pos_date,
+                'cliente': d.venta.cliente.get_nombre_completo() if d.venta.cliente else 'Consumidor Final',
+                'vehiculo': d.venta.moto_descripcion or '—',
+                'servicios': [],
+                'valor': Decimal('0'),
+                'comision': Decimal('0'),
+                'liquidada': True,
+                'estado_orden': 'Completada',
+                'facturado': True,
+            }
+            pos_por_venta[d.venta_id] = g
+            lista_pos_semana.append(g)
+        g['servicios'].append(item_serv)
+        g['valor'] += val
+        g['comision'] += com
+        g['liquidada'] = g['liquidada'] and d.comision_liquidada
+    for g in lista_pos_semana:
+        g['n_servicios'] = len(g['servicios'])
+        g['servicio'] = g['servicios'][0]['nombre'] if g['n_servicios'] == 1 else f"{g['n_servicios']} servicios"
 
     # Todos los trabajos de la semana ordenados por fecha desc
     todos_trabajos_semana = sorted(
@@ -2135,7 +2170,7 @@ def panel_tecnico(request, seccion='calculadora'):
     # -------------------------------------------------------------------------
     # 5. TOTALES Y LIQUIDACIÓN DE LA SEMANA (Lunes a Sábado)
     # -------------------------------------------------------------------------
-    total_servicios_semana = len(todos_trabajos_semana)
+    total_servicios_semana = sum(t['n_servicios'] for t in todos_trabajos_semana)
     base_ordenes_semana = sum((t['valor'] for t in lista_ordenes_semana), Decimal('0'))
     comision_ordenes_semana = sum((t['comision'] for t in lista_ordenes_semana), Decimal('0'))
 

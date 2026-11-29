@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import auditoria_views
 
 app_name = 'ventas'
 
@@ -7,6 +8,7 @@ urlpatterns = [
     # ========== PUNTO DE VENTA (POS) ==========
     path('', views.punto_venta, name='punto_venta'),
     path('pos/', views.punto_venta, name='pos'),
+    path('auditoria/', auditoria_views.auditoria_ventas, name='auditoria_ventas'),
     path('pos/procesar/', views.api_procesar_venta_pos, name='api_procesar_venta_pos'),
     path('pos/orden/<int:orden_id>/', views.pos_con_orden, name='pos_con_orden'),
 

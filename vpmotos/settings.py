@@ -337,3 +337,20 @@ FINANZAS_CONTABILIDAD_AUTO = os.environ.get(
 # en desarrollo. La capa de IA (finanzas/services/ai) lo lee de aquí.
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'groq')
 
+# ============================================================
+# LOG DE AUDITORIA DE VENTAS (cuadre cobrado = guardado = impreso = enviado al SRI)
+# Se ve con:  docker compose logs web | grep AUDITORIA
+# ============================================================
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,   # no cambia el comportamiento de los demas loggers
+    'formatters': {
+        'simple': {'format': '%(asctime)s %(levelname)s %(message)s'},
+    },
+    'handlers': {
+        'consola': {'class': 'logging.StreamHandler', 'formatter': 'simple'},
+    },
+    'loggers': {
+        'ventas.auditoria': {'handlers': ['consola'], 'level': 'INFO', 'propagate': False},
+    },
+}

@@ -885,7 +885,7 @@
                                 </div>
                                 <div>
                                     <i class="fas fa-motorcycle"></i>
-                                    {{ orden.moto_placa|default:"N/A" }}
+                                    {{ orden.moto_marca }} {{ orden.moto_modelo }}{% if orden.moto_color %} · {{ orden.moto_color }}{% endif %} · {{ orden.moto_placa|default:"N/A" }}
                                 </div>
                                 <div>
                                     <i class="fas fa-wrench"></i>
