@@ -1996,6 +1996,9 @@ def panel_tecnico(request, seccion='calculadora'):
                     'valor': v,
                     'comision': v * factor,
                 })
+            fact = _servicios_de_factura(orden, tecnico, factor)
+            if fact:
+                detalle_serv = fact
             val = sum((x['valor'] for x in detalle_serv), Decimal('0'))
             com = sum((x['comision'] for x in detalle_serv), Decimal('0'))
             lista_ordenes_semana.append({
@@ -2263,6 +2266,26 @@ def panel_tecnico(request, seccion='calculadora'):
 
 
 # ============================================================================
+def _servicios_de_factura(orden, tecnico, factor):
+    """Servicios del técnico según la FACTURA de la orden (lo que realmente se cobró,
+    sin IVA). Es la misma base que usa la comisión pendiente. None si no hay factura
+    o la factura no tiene líneas de servicio del técnico."""
+    if not orden.venta_id:
+        return None
+    from ventas.models import DetalleVenta
+    dets = DetalleVenta.objects.filter(
+        venta_id=orden.venta_id, tecnico=tecnico, es_servicio=True
+    ).select_related('tipo_servicio').order_by('id')
+    res = []
+    for d in dets:
+        v = _base_comision_detalle(d)
+        res.append({
+            'nombre': d.nombre_personalizado or (d.tipo_servicio.nombre if d.tipo_servicio else 'Servicio de Taller'),
+            'valor': v, 'comision': v * factor,
+        })
+    return res or None
+
+
 def _base_comision_detalle(d):
     """Valor de un servicio cobrado en POS sobre el que se paga la comisión: SIN IVA.
     El IVA no es ingreso del taller (se paga al SRI), así que no genera comisión."""
@@ -2684,6 +2707,9 @@ def cuenta_tecnico(request, pk):
                     'nombre': s.nombre_servicio_personalizado or (s.tipo_servicio.nombre if s.tipo_servicio else 'Servicio de Taller'),
                     'valor': v, 'comision': v * factor,
                 })
+            fact = _servicios_de_factura(orden, tecnico, factor)
+            if fact:
+                detalle_serv = fact
             val = sum((x['valor'] for x in detalle_serv), Decimal('0'))
             lista_ordenes.append({
                 'tipo': 'ORDEN', 'venta_id': orden.venta_id, 'numero': orden.numero_orden,
