@@ -2211,6 +2211,7 @@ def panel_tecnico(request, seccion='calculadora'):
         'cuenta': 'taller/panel_tecnico/cuenta.html',
         'perfil': 'taller/panel_tecnico/perfil.html',
         'rendimiento': 'taller/panel_tecnico/rendimiento.html',
+        'trabajos': 'taller/panel_tecnico/trabajos.html',
     }
     template_name = template_map.get(seccion, 'taller/panel_tecnico/calculadora.html')
 
@@ -2226,6 +2227,8 @@ def panel_tecnico(request, seccion='calculadora'):
 
     return render(request, template_name, {
         'seccion': seccion,
+        'trabajos_count': contar_trabajos(tecnico),
+        'trabajos_payload': payload_trabajos(tecnico) if seccion == 'trabajos' else None,
         'ranking': ranking,
         'periodo_rank': periodo_rank,
         'tecnico': tecnico,
@@ -2401,6 +2404,7 @@ def _aplicar_descuento_deudas(tecnico, monto, pago, ids_adelantos=None, ids_cons
 
 
 from .ranking import _ranking_tecnicos, ranking_rango  # noqa: E402
+from .trabajos import payload_trabajos, contar_trabajos  # noqa: E402
 
 
 def pantalla_publica(request, token):
@@ -2411,6 +2415,21 @@ def pantalla_publica(request, token):
     if not token_valido(token):
         raise Http404()
     resp = render(request, 'taller/pantalla_publica.html', {'token': token, 'payload': payload_publico()})
+    resp['Cache-Control'] = 'no-store'
+    return resp
+
+
+@login_required
+def trabajos_datos(request):
+    """Órdenes que el técnico puede ver (SIN precios), en JSON. Solo lectura.
+
+    El técnico ve las suyas; un administrador puede ver las de un técnico con ?tecnico_id=."""
+    tecnico = getattr(request.user, 'tecnico', None)
+    if tecnico is None and (request.user.is_staff or request.user.is_superuser):
+        tecnico = Tecnico.objects.filter(pk=request.GET.get('tecnico_id')).first()
+    if tecnico is None:
+        return JsonResponse({'ordenes': [], 'generado': '', 'error': 'sin tecnico'}, status=403)
+    resp = JsonResponse(payload_trabajos(tecnico))
     resp['Cache-Control'] = 'no-store'
     return resp
 

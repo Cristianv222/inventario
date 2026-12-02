@@ -7,6 +7,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
 from .ranking import payload_publico, token_valido, PERIODOS
+from .trabajos import payload_trabajos
 
 GRUPO_RANKING = 'ranking_taller'
 
@@ -70,5 +71,58 @@ class RankingConsumer(AsyncWebsocketConsumer):
         try:
             data = await database_sync_to_async(payload_publico)(**getattr(self, '_filtro', {}))
             await self.send(text_data=json.dumps({'type': 'ranking', 'data': data}))
+        except Exception:
+            pass
+
+
+def grupo_trabajos(tecnico_id):
+    return f'trabajos_tecnico_{tecnico_id}'
+
+
+@database_sync_to_async
+def _tecnico_de(user):
+    from .models import Tecnico
+    return Tecnico.objects.filter(usuario=user).first() if user and user.is_authenticated else None
+
+
+class TrabajosConsumer(AsyncWebsocketConsumer):
+    """Empuja al técnico las órdenes que le marcaron (solo lectura, SIN precios) cuando cambian."""
+
+    async def connect(self):
+        tecnico = await _tecnico_de(self.scope.get('user'))
+        if tecnico is None:
+            await self.close(code=4403)
+            return
+        self._tecnico = tecnico
+        self._pendiente = False
+        await self.channel_layer.group_add(grupo_trabajos(tecnico.pk), self.channel_name)
+        await self.accept()
+        await self._enviar()
+
+    async def disconnect(self, close_code):
+        tec = getattr(self, '_tecnico', None)
+        if tec is not None:
+            await self.channel_layer.group_discard(grupo_trabajos(tec.pk), self.channel_name)
+
+    async def receive(self, text_data=None, bytes_data=None):
+        # Solo lectura: lo único que acepta es pedir refrescar
+        try:
+            if json.loads(text_data or '{}').get('action') == 'refresh':
+                await self._enviar()
+        except Exception:
+            pass
+
+    async def trabajos_update(self, event):
+        if self._pendiente:
+            return
+        self._pendiente = True
+        await asyncio.sleep(1)
+        self._pendiente = False
+        await self._enviar()
+
+    async def _enviar(self):
+        try:
+            data = await database_sync_to_async(payload_trabajos)(self._tecnico)
+            await self.send(text_data=json.dumps({'type': 'trabajos', 'data': data}))
         except Exception:
             pass

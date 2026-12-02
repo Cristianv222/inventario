@@ -1,0 +1,160 @@
+{% extends "taller/panel_tecnico/base_panel.html" %}
+
+{% block title %}Trabajos en taller{% endblock %}
+
+{% block extra_css %}
+<style>
+  .tr-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); }
+  .tr-card { background:var(--card-bg); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-sm); padding:16px; }
+  .tr-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
+  .tr-num { font-weight:700; font-size:1.05rem; }
+  .tr-moto { font-weight:600; }
+  .tr-sub { color:var(--text-muted); font-size:.85rem; }
+  .tr-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:600; background:var(--accent-light); color:var(--text); white-space:nowrap; }
+  .tr-badge.espera { background:rgba(249,115,22,.18); }
+  .tr-sec { margin-top:12px; }
+  .tr-sec h4 { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); margin:0 0 4px; }
+  .tr-sec p { margin:0; white-space:pre-wrap; font-size:.92rem; }
+  .tr-list { list-style:none; margin:0; padding:0; }
+  .tr-list li { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px solid var(--border-light); font-size:.9rem; }
+  .tr-list li:last-child { border-bottom:0; }
+  .tr-ok { color:#16a34a; }
+  .tr-live { display:inline-flex; align-items:center; gap:6px; font-size:.8rem; color:var(--text-muted); }
+  .tr-dot { width:9px; height:9px; border-radius:50%; background:#94a3b8; }
+  .tr-dot.on { background:#22c55e; }
+  .tr-flash { animation:trflash 1.6s ease-out; }
+  @keyframes trflash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:var(--shadow-sm); } }
+  @media (prefers-reduced-motion: reduce) { .tr-flash { animation:none; } }
+  .tr-empty { text-align:center; padding:40px 16px; color:var(--text-muted); }
+</style>
+{% endblock %}
+
+{% block panel_content %}
+<div class="screen-toolbar">
+  <div class="screen-title-wrap">
+    <div class="screen-icon"><i class="bi bi-clipboard2-check"></i></div>
+    <div>
+      <h2 class="screen-heading">Trabajos en taller</h2>
+      <div class="screen-sub">Órdenes que recepción te asignó para ver. Solo lectura, sin precios, se actualizan solas.</div>
+    </div>
+  </div>
+  <div class="tr-live"><span class="tr-dot" id="trDot"></span><span id="trEstado">Conectando…</span></div>
+</div>
+
+<div id="trLista" class="tr-grid"></div>
+<div id="trVacio" class="tr-empty" style="display:none;">
+  <i class="bi bi-inbox" style="font-size:2rem;"></i>
+  <p class="mt-2 mb-0">No tienes órdenes abiertas por ahora.</p>
+</div>
+
+{{ trabajos_payload|json_script:"trInicial" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var lista = document.getElementById('trLista');
+  var vacio = document.getElementById('trVacio');
+  var dot = document.getElementById('trDot');
+  var estadoTxt = document.getElementById('trEstado');
+  var firmas = {};
+  var esAdminVista = {% if es_preview_admin %}true{% else %}false{% endif %};
+
+  function esc(t) {
+    var d = document.createElement('div');
+    d.textContent = (t === null || t === undefined) ? '' : String(t);
+    return d.innerHTML;
+  }
+  function seccion(titulo, texto) {
+    if (!texto) return '';
+    return '<div class="tr-sec"><h4>' + titulo + '</h4><p>' + esc(texto) + '</p></div>';
+  }
+  function tarjeta(o) {
+    var m = o.moto || {};
+    var moto = [m.marca, m.modelo].filter(Boolean).join(' ');
+    var det = [m.placa, m.color, m.cilindraje, m.km ? (m.km + ' km') : ''].filter(Boolean).join(' · ');
+    var serv = (o.servicios || []).map(function (s) {
+      return '<li><span>' + (s.completado ? '<i class="bi bi-check-circle-fill tr-ok"></i> ' : '') + esc(s.nombre) +
+        (s.observaciones ? '<br><small class="tr-sub">' + esc(s.observaciones) + '</small>' : '') +
+        '</span><span class="tr-sub">' + esc(s.tecnico) + '</span></li>';
+    }).join('');
+    var rep = (o.repuestos || []).map(function (r) {
+      return '<li><span>' + esc(r.nombre) + (r.codigo ? ' <small class="tr-sub">' + esc(r.codigo) + '</small>' : '') +
+        '</span><strong>x' + esc(r.cantidad) + '</strong></li>';
+    }).join('');
+    var espera = (o.estado === 'ESPERANDO_REPUESTOS' || o.estado === 'ESPERANDO_APROBACION');
+    return '<div class="tr-head"><div><div class="tr-num">' + esc(o.numero) + '</div>' +
+      '<div class="tr-moto">' + esc(moto) + '</div><div class="tr-sub">' + esc(det) + '</div>' +
+      '<div class="tr-sub">Cliente: ' + esc(o.cliente) + '</div></div>' +
+      '<span class="tr-badge' + (espera ? ' espera' : '') + '">' + esc(o.estado_label) + '</span></div>' +
+      seccion('Motivo de ingreso', o.motivo) +
+      seccion('Diagnóstico inicial', o.diagnostico_inicial) +
+      seccion('Diagnóstico del cliente', o.observaciones_cliente) +
+      seccion('Diagnóstico del técnico', o.observaciones_tecnico) +
+      '<div class="tr-sec"><h4>Servicios</h4>' + (serv ? '<ul class="tr-list">' + serv + '</ul>' : '<p class="tr-sub">Sin servicios aún</p>') + '</div>' +
+      '<div class="tr-sec"><h4>Repuestos</h4>' + (rep ? '<ul class="tr-list">' + rep + '</ul>' : '<p class="tr-sub">Sin repuestos aún</p>') + '</div>' +
+      '<div class="tr-sub mt-2" style="margin-top:10px;">Actualizado ' + esc(o.actualizado_txt) + '</div>';
+  }
+  function pintar(data) {
+    var ordenes = (data && data.ordenes) || [];
+    var vistos = {};
+    ordenes.forEach(function (o) {
+      vistos[o.id] = true;
+      var firma = JSON.stringify(o);
+      var el = document.getElementById('tr-' + o.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'tr-card';
+        el.id = 'tr-' + o.id;
+        lista.appendChild(el);
+      }
+      if (firmas[o.id] !== firma) {
+        var nuevo = (o.id in firmas);
+        firmas[o.id] = firma;
+        el.innerHTML = tarjeta(o);
+        if (nuevo) { el.classList.remove('tr-flash'); void el.offsetWidth; el.classList.add('tr-flash'); }
+        else { firmas[o.id] = firma; }
+      }
+    });
+    Array.prototype.slice.call(lista.children).forEach(function (el) {
+      var id = parseInt(el.id.replace('tr-', ''), 10);
+      if (!vistos[id]) { el.remove(); delete firmas[id]; }
+    });
+    vacio.style.display = ordenes.length ? 'none' : 'block';
+  }
+  function marcar(on, txt) { dot.classList.toggle('on', on); estadoTxt.textContent = txt; }
+
+  try { pintar(JSON.parse(document.getElementById('trInicial').textContent)); } catch (e) {}
+
+  var datosUrl = "{% url 'taller:trabajos_datos' %}";
+  var wsFalla = 0, ws = null, timer = null;
+
+  function sondeo() {
+    var url = datosUrl + (esAdminVista ? '?tecnico_id={{ tecnico.pk }}' : '');
+    fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(pintar).catch(function () {});
+  }
+  function iniciarSondeo() {
+    if (timer) return;
+    marcar(false, 'Actualizando cada 15 s');
+    sondeo();
+    timer = setInterval(sondeo, 15000);
+  }
+  function conectar() {
+    if (esAdminVista) { iniciarSondeo(); return; }
+    var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/taller/trabajos/';
+    try { ws = new WebSocket(url); } catch (e) { return iniciarSondeo(); }
+    ws.onopen = function () { wsFalla = 0; marcar(true, 'En vivo'); if (timer) { clearInterval(timer); timer = null; } };
+    ws.onmessage = function (ev) {
+      try { var m = JSON.parse(ev.data); if (m.type === 'trabajos') pintar(m.data); } catch (e) {}
+    };
+    ws.onclose = function () {
+      wsFalla++;
+      iniciarSondeo();
+      setTimeout(conectar, Math.min(30000, 2000 * wsFalla));
+    };
+  }
+  conectar();
+})();
+</script>
+{% endblock %}
