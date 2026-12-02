@@ -4,7 +4,7 @@
 
 {% block extra_css %}
 <style>
-  .tr-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); }
+  .tr-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
   .tr-card { background:var(--card-bg); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-sm); padding:16px; }
   .tr-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
   .tr-num { font-weight:700; font-size:1.05rem; }
@@ -25,6 +25,38 @@
   .tr-flash { animation:trflash 1.6s ease-out; }
   @keyframes trflash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:var(--shadow-sm); } }
   @media (prefers-reduced-motion: reduce) { .tr-flash { animation:none; } }
+  .tr-card { cursor:pointer; transition:transform .15s, border-color .15s; }
+  .tr-card:hover { transform:translateY(-2px); border-color:var(--accent); }
+  .tr-card:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .tr-more { margin-top:10px; font-size:.8rem; color:var(--accent-dark); font-weight:600; }
+  .tr-ov { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:2000; display:none; justify-content:flex-end; }
+  .tr-ov.open { display:flex; }
+  .tr-panel { background:var(--bg); width:min(720px,100%); height:100%; overflow-y:auto; box-shadow:var(--shadow-lg); }
+  .tr-ph { position:sticky; top:0; z-index:1; background:var(--surface); border-bottom:1px solid var(--border); padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .tr-ph h3 { margin:0; font-size:1.15rem; }
+  .tr-x { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:10px; width:38px; height:38px; cursor:pointer; }
+  .tr-body { padding:16px 18px 30px; display:grid; gap:14px; }
+  .tr-box { background:var(--card-bg); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .tr-box h4 { margin:0 0 10px; font-size:.78rem; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); display:flex; align-items:center; gap:8px; }
+  .tr-kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px 16px; }
+  .tr-kv div span { display:block; font-size:.75rem; color:var(--text-muted); }
+  .tr-kv div strong { font-size:.95rem; }
+  .tr-txt { white-space:pre-wrap; font-size:.95rem; margin:0; }
+  .tr-none { color:var(--text-muted); font-style:italic; font-size:.9rem; margin:0; }
+  .tr-prog { height:8px; border-radius:999px; background:var(--border); overflow:hidden; margin:4px 0 10px; }
+  .tr-prog i { display:block; height:100%; background:#22c55e; }
+  @media (max-width: 600px) {
+    .tr-ov { align-items:flex-end; }
+    .tr-panel { width:100%; height:92%; border-radius:18px 18px 0 0; }
+    .tr-ph { padding:12px 14px; border-radius:18px 18px 0 0; }
+    .tr-ph h3 { font-size:1rem; }
+    .tr-x { width:44px; height:44px; flex:0 0 auto; }
+    .tr-body { padding:12px 12px calc(24px + env(safe-area-inset-bottom)); }
+    .tr-kv { grid-template-columns:1fr 1fr; }
+    .tr-list li { flex-direction:column; gap:2px; }
+    .tr-card { padding:14px; }
+    .tr-more { padding:6px 0; }
+  }
   .tr-empty { text-align:center; padding:40px 16px; color:var(--text-muted); }
 </style>
 {% endblock %}
@@ -47,6 +79,13 @@
   <p class="mt-2 mb-0">No tienes órdenes abiertas por ahora.</p>
 </div>
 
+<div class="tr-ov" id="trOv" aria-hidden="true">
+  <div class="tr-panel" role="dialog" aria-modal="true" aria-labelledby="trOvTitulo">
+    <div class="tr-ph"><h3 id="trOvTitulo"></h3><button type="button" class="tr-x" id="trCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>
+    <div class="tr-body" id="trOvBody"></div>
+  </div>
+</div>
+
 {{ trabajos_payload|json_script:"trInicial" }}
 {% endblock %}
 
@@ -58,6 +97,8 @@
   var dot = document.getElementById('trDot');
   var estadoTxt = document.getElementById('trEstado');
   var firmas = {};
+  var porId = {};
+  var abierta = null;
   var esAdminVista = {% if es_preview_admin %}true{% else %}false{% endif %};
 
   function esc(t) {
@@ -93,19 +134,23 @@
       seccion('Diagnóstico del técnico', o.observaciones_tecnico) +
       '<div class="tr-sec"><h4>Servicios</h4>' + (serv ? '<ul class="tr-list">' + serv + '</ul>' : '<p class="tr-sub">Sin servicios aún</p>') + '</div>' +
       '<div class="tr-sec"><h4>Repuestos</h4>' + (rep ? '<ul class="tr-list">' + rep + '</ul>' : '<p class="tr-sub">Sin repuestos aún</p>') + '</div>' +
-      '<div class="tr-sub mt-2" style="margin-top:10px;">Actualizado ' + esc(o.actualizado_txt) + '</div>';
+      '<div class="tr-sub" style="margin-top:10px;">Actualizado ' + esc(o.actualizado_txt) + '</div>' +
+      '<div class="tr-more">Ver detalle completo <i class="bi bi-arrow-right"></i></div>';
   }
   function pintar(data) {
     var ordenes = (data && data.ordenes) || [];
     var vistos = {};
     ordenes.forEach(function (o) {
       vistos[o.id] = true;
+      porId[o.id] = o;
       var firma = JSON.stringify(o);
       var el = document.getElementById('tr-' + o.id);
       if (!el) {
         el = document.createElement('div');
         el.className = 'tr-card';
         el.id = 'tr-' + o.id;
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
         lista.appendChild(el);
       }
       if (firmas[o.id] !== firma) {
@@ -121,7 +166,68 @@
       if (!vistos[id]) { el.remove(); delete firmas[id]; }
     });
     vacio.style.display = ordenes.length ? 'none' : 'block';
+    if (abierta !== null) { if (porId[abierta] && vistos[abierta]) detalle(abierta, true); else cerrar(); }
   }
+  function caja(icono, titulo, html) {
+    return '<section class="tr-box"><h4><i class="bi bi-' + icono + '"></i>' + titulo + '</h4>' + html + '</section>';
+  }
+  function kv(par) {
+    return '<div class="tr-kv">' + par.filter(function (p) { return p[1]; }).map(function (p) {
+      return '<div><span>' + p[0] + '</span><strong>' + esc(p[1]) + '</strong></div>';
+    }).join('') + '</div>';
+  }
+  function texto(t) { return t ? '<p class="tr-txt">' + esc(t) + '</p>' : '<p class="tr-none">Sin información</p>'; }
+
+  function detalle(id, silencioso) {
+    var o = porId[id];
+    if (!o) return;
+    var m = o.moto || {};
+    var servs = o.servicios || [], reps = o.repuestos || [];
+    var hechos = servs.filter(function (s) { return s.completado; }).length;
+    var pct = servs.length ? Math.round(hechos * 100 / servs.length) : 0;
+    var sh = servs.length ? '<div class="tr-prog"><i style="width:' + pct + '%"></i></div><div class="tr-sub" style="margin-bottom:8px;">' + hechos + ' de ' + servs.length + ' servicios terminados</div><ul class="tr-list">' +
+      servs.map(function (s) {
+        return '<li><span>' + (s.completado ? '<i class="bi bi-check-circle-fill tr-ok"></i> ' : '<i class="bi bi-circle"></i> ') + esc(s.nombre) +
+          (s.observaciones ? '<br><small class="tr-sub">' + esc(s.observaciones) + '</small>' : '') + '</span><span class="tr-sub">' + esc(s.tecnico) + '</span></li>';
+      }).join('') + '</ul>' : '<p class="tr-none">Aún no hay servicios</p>';
+    var rh = reps.length ? '<ul class="tr-list">' + reps.map(function (r) {
+      return '<li><span>' + esc(r.nombre) + (r.codigo ? '<br><small class="tr-sub">Código ' + esc(r.codigo) + '</small>' : '') +
+        (r.observaciones ? '<br><small class="tr-sub">' + esc(r.observaciones) + '</small>' : '') + '</span><strong>x' + esc(r.cantidad) + '</strong></li>';
+    }).join('') + '</ul>' : '<p class="tr-none">Aún no hay repuestos</p>';
+
+    document.getElementById('trOvTitulo').innerHTML = esc(o.numero) + ' <span class="tr-badge">' + esc(o.estado_label) + '</span>';
+    document.getElementById('trOvBody').innerHTML =
+      caja('info-circle', 'Resumen', kv([['Estado', o.estado_label], ['Prioridad', o.prioridad_label], ['Ingreso', o.ingreso], ['Entrega prometida', o.prometida], ['Responsable', o.responsable], ['Última actualización', o.actualizado_txt]])) +
+      caja('person', 'Cliente', kv([['Nombre', o.cliente]])) +
+      caja('bicycle', 'Moto', kv([['Marca', m.marca], ['Modelo', m.modelo], ['Placa', m.placa], ['Color', m.color], ['Cilindraje', m.cilindraje], ['Kilometraje', m.km ? m.km + ' km' : ''], ['Combustible', m.combustible]])) +
+      caja('chat-left-text', 'Motivo de ingreso', texto(o.motivo)) +
+      caja('search', 'Diagnóstico inicial', texto(o.diagnostico_inicial)) +
+      caja('person-lines-fill', 'Diagnóstico del cliente', texto(o.observaciones_cliente)) +
+      caja('tools', 'Diagnóstico del técnico', texto(o.observaciones_tecnico)) +
+      caja('wrench-adjustable', 'Servicios (' + servs.length + ')', sh) +
+      caja('box-seam', 'Repuestos (' + reps.length + ')', rh);
+    if (!silencioso) {
+      abierta = id;
+      ov.classList.add('open');
+      ov.setAttribute('aria-hidden', 'false');
+      document.getElementById('trCerrar').focus();
+    }
+  }
+  var ov = document.getElementById('trOv');
+  function cerrar() { abierta = null; ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true'); }
+  document.getElementById('trCerrar').addEventListener('click', cerrar);
+  ov.addEventListener('click', function (e) { if (e.target === ov) cerrar(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && abierta !== null) cerrar(); });
+  function abrirDe(e) {
+    var c = e.target.closest('.tr-card');
+    if (!c) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    detalle(parseInt(c.id.replace('tr-', ''), 10));
+  }
+  lista.addEventListener('click', abrirDe);
+  lista.addEventListener('keydown', abrirDe);
+
   function marcar(on, txt) { dot.classList.toggle('on', on); estadoTxt.textContent = txt; }
 
   try { pintar(JSON.parse(document.getElementById('trInicial').textContent)); } catch (e) {}
