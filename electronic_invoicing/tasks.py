@@ -291,3 +291,33 @@ def procesar_factura_electronica(comprobante_id):
             comprobante.save()
             notificar_monitor(comprobante, f"Error: {exc}")
         return False
+
+
+# Reintentos de verificación del correo: Resend informa de la entrega/rebote segundos o minutos después
+_ESPERAS_VERIFICACION = [30, 120, 300, 900]
+
+
+@shared_task
+def verificar_estado_correo(comprobante_id, intento=0):
+    """Consulta a Resend qué pasó con el correo y avisa al monitor (rebote, entrega, spam)."""
+    try:
+        comprobante = ComprobanteElectronico.objects.select_related('venta').get(pk=comprobante_id)
+        from .services.resend_service import ResendInvoicingService
+        estado = ResendInvoicingService.sincronizar_estado(comprobante)
+    except Exception as e:
+        logger.warning(f"verificar_estado_correo({comprobante_id}): {e}")
+        return None
+
+    if estado:
+        texto = {
+            'entregado': 'Correo entregado',
+            'rebotado': 'Correo rebotado: la dirección no existe',
+            'spam': 'Correo marcado como spam',
+        }[estado]
+        notificar_monitor(comprobante, texto)
+        return estado
+
+    if intento < len(_ESPERAS_VERIFICACION) - 1:
+        verificar_estado_correo.apply_async(args=[str(comprobante_id), intento + 1],
+                                            countdown=_ESPERAS_VERIFICACION[intento + 1])
+    return None

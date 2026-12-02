@@ -172,6 +172,16 @@ def monitor_sri(request):
         recibidos=Count('id', filter=models.Q(estado='RECIBIDO')),
     )
     
+    from datetime import timedelta
+    stats_dia['correos_por_corregir'] = (
+        ComprobanteElectronico.objects
+        .filter(estado='AUTORIZADO', email_enviado=False,
+                fecha_registro__gte=timezone.now() - timedelta(days=7))
+        .exclude(email_mensaje__isnull=True).exclude(email_mensaje='')
+        .exclude(email_mensaje__startswith='Consumidor final')
+        .count()
+    )
+
     template_name = 'electronic_invoicing/monitor_facturacion.html'
     if request.GET.get('embed') == 'true':
         template_name = 'electronic_invoicing/monitor_facturacion_embed.html'
@@ -440,7 +450,12 @@ def reenviar_email(request, pk):
         }, status=400)
 
     cliente = comprobante.venta.cliente
-    if not cliente or not cliente.email:
+    if not cliente or (cliente.identificacion or '').startswith('9999999999'):
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Es consumidor final: no hay correo al cual enviar.'
+        }, status=400)
+    if not cliente.email:
         return JsonResponse({
             'status': 'error',
             'message': 'El cliente no tiene correo registrado. Agrégalo en el cliente y reenvía.'

@@ -55,6 +55,14 @@ class ResendInvoicingService:
         venta = comprobante.venta
         cliente = venta.cliente
 
+        # 0) Consumidor final: no hay a quién enviar, jamás se llama a Resend
+        ident = (getattr(cliente, 'identificacion', '') or '').strip() if cliente else ''
+        if not cliente or ident == '9999999999999' or ident.startswith('9999999999'):
+            comprobante.email_enviado = False
+            comprobante.email_mensaje = "Consumidor final: no se envía correo"
+            comprobante.save(update_fields=['email_enviado', 'email_mensaje'])
+            return False
+
         # 1) Sin correo registrado: NO se envía, pero se deja constancia clara
         #    en el monitor (para que agreguen el correo y reenvíen).
         if not cliente or not cliente.email:
@@ -147,7 +155,15 @@ class ResendInvoicingService:
             comprobante.email_enviado = True
             comprobante.email_mensaje = f"Enviado (ID: {email_response.get('id', '?')})"
             comprobante.save()
-            
+
+            # Resend avisa del rebote después: se verifica solo, sin que nadie abra el monitor
+            try:
+                from ..tasks import verificar_estado_correo, _ESPERAS_VERIFICACION
+                verificar_estado_correo.apply_async(args=[str(comprobante.pk), 0],
+                                                    countdown=_ESPERAS_VERIFICACION[0])
+            except Exception as e:
+                logger.warning(f"No se pudo programar la verificación del correo: {e}")
+
             return True
             
         except Exception as e:
@@ -159,3 +175,73 @@ class ResendInvoicingService:
             comprobante.save()
             
             return False
+
+
+    # ------------------------------------------------------------------
+    # Estado real del correo (Resend avisa del rebote DESPUÉS del envío)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _id_correo(comprobante):
+        import re
+        m = re.search(r'ID: ([0-9a-fA-F-]{36})', comprobante.email_mensaje or '')
+        return m.group(1) if m else None
+
+    @staticmethod
+    def sincronizar_estado(comprobante, api_key=None):
+        """Pregunta a Resend qué pasó con el correo y actualiza el comprobante.
+
+        Devuelve el estado final ('entregado', 'rebotado', 'spam') o None si sigue pendiente."""
+        import requests
+        email_id = ResendInvoicingService._id_correo(comprobante)
+        if not email_id:
+            return None
+        api_key = api_key or ResendInvoicingService._get_resend_api_key()
+        if not api_key:
+            return None
+        try:
+            r = requests.get(f'https://api.resend.com/emails/{email_id}',
+                             headers={'Authorization': f'Bearer {api_key}'}, timeout=5)
+            if r.status_code != 200:
+                return None
+            evento = (r.json().get('last_event') or '').lower()
+        except Exception as e:
+            logger.warning(f"No se pudo consultar el estado del correo {email_id}: {e}")
+            return None
+
+        if evento in ('delivered', 'opened', 'clicked'):
+            comprobante.email_enviado = True
+            comprobante.email_mensaje = f"Entregado (ID: {email_id})"
+            estado = 'entregado'
+        elif evento in ('bounced', 'suppressed', 'failed'):
+            comprobante.email_enviado = False
+            comprobante.email_mensaje = (f"Rebotó (ID: {email_id}): el destinatario rechazó el correo "
+                                         f"(la dirección no existe o es inválida). Corrígela en el cliente y reenvía.")
+            estado = 'rebotado'
+        elif evento == 'complained':
+            comprobante.email_enviado = False
+            comprobante.email_mensaje = f"Marcado como spam por el cliente (ID: {email_id})"
+            estado = 'spam'
+        else:
+            return None  # 'sent', 'delivery_delayed', etc.: aún no hay resultado final
+        comprobante.save(update_fields=['email_enviado', 'email_mensaje'])
+        return estado
+
+    @staticmethod
+    def sincronizar_pendientes(limite=15):
+        """Revisa los correos enviados que aún no tienen resultado (para el monitor)."""
+        from django.utils import timezone as tz
+        import datetime
+        from ..models import ComprobanteElectronico
+        api_key = ResendInvoicingService._get_resend_api_key()
+        if not api_key:
+            return 0
+        desde = tz.now() - datetime.timedelta(days=7)
+        pendientes = (ComprobanteElectronico.objects
+                      .filter(email_enviado=True, email_mensaje__startswith='Enviado',
+                              fecha_registro__gte=desde)
+                      .order_by('-fecha_registro')[:limite])
+        cambios = 0
+        for c in pendientes:
+            if ResendInvoicingService.sincronizar_estado(c, api_key):
+                cambios += 1
+        return cambios

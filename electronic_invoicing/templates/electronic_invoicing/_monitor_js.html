@@ -1,0 +1,169 @@
+<script>
+    function badgeEmail(enviado, msg) {
+        const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+        const mk = (cls, ico, txt) => `<span class="badge bg-${cls}-subtle text-${cls} border border-${cls}-subtle rounded-pill px-2 mail-badge" title="${esc(msg)}"><i class="bi bi-${ico}"></i> ${txt}</span>`;
+        if (msg.includes('Rebotó')) return mk('danger', 'envelope-x-fill', 'Correo inexistente');
+        if (msg.includes('spam')) return mk('warning', 'envelope-exclamation-fill', 'Marcado spam');
+        if (msg.includes('Consumidor final')) return mk('secondary', 'person', 'No aplica');
+        if (msg.includes('Sin correo')) return mk('warning', 'envelope-slash', 'Sin correo');
+        if (enviado && msg.includes('Entregado')) return mk('success', 'envelope-check-fill', 'Entregado');
+        if (enviado) return mk('info', 'envelope-arrow-up-fill', 'Enviado');
+        if (msg) return mk('danger', 'envelope-exclamation-fill', 'Error');
+        return mk('secondary', 'envelope', 'Pendiente');
+    }
+
+    // ========== AVISOS (notificaciones) ==========
+    function aviso(titulo, detalle, tipo) {
+        const cont = document.getElementById('monToasts');
+        if (!cont) return;
+        const ico = {ok:'check-circle-fill', bad:'x-octagon-fill', warn:'exclamation-triangle-fill', info:'info-circle-fill'}[tipo] || 'info-circle-fill';
+        const el = document.createElement('div');
+        el.className = 'mon-toast ' + tipo;
+        const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+        el.innerHTML = `<i class="bi bi-${ico} t-ico"></i><div><b>${esc(titulo)}</b><small>${esc(detalle)}</small></div><button type="button" aria-label="Cerrar">&times;</button>`;
+        el.querySelector('button').onclick = () => el.remove();
+        cont.appendChild(el);
+        setTimeout(() => el.remove(), tipo === 'bad' ? 20000 : 9000);
+    }
+    function avisoDe(data) {
+        const m = (data.mensaje || '');
+        const f = data.venta_numero || '';
+        if (/rebot/i.test(m)) return aviso(f + ': el correo no existe', 'Corrige el correo del cliente y pulsa reenviar.', 'bad');
+        if (/spam/i.test(m)) return aviso(f + ': marcado como spam', 'El cliente marcó el correo como no deseado.', 'warn');
+        if (/Correo entregado/i.test(m)) return aviso(f + ': correo entregado', 'El cliente recibió su factura.', 'ok');
+        if (/Fallo.*(email|correo)|Error técnico en envío/i.test(m)) return aviso(f + ': no se pudo enviar el correo', data.email_mensaje || m, 'bad');
+        if (/Email enviado con éxito|Correo reenviado/i.test(m)) return aviso(f + ': correo enviado', 'Se confirmará cuando el cliente lo reciba.', 'info');
+        const est = (data.estado || '').toUpperCase();
+        if (/Proceso finalizado/i.test(m) && est.startsWith('AUTORIZ')) return aviso(f + ': autorizada por el SRI', 'La factura quedó autorizada.', 'ok');
+        if (['RECHAZADO', 'ERROR', 'DEVUELTO'].includes(est) && !/Enviando|email/i.test(m)) return aviso(f + ': ' + est.toLowerCase(), data.mensajes_error || m, 'bad');
+    }
+
+    function toggleDetalle(id, btn) {
+        const det = document.getElementById('det-' + id);
+        if (!det) return;
+        const abierto = det.style.display !== 'none';
+        det.style.display = abierto ? 'none' : 'table-row';
+        btn.classList.toggle('open', !abierto);
+        const i = btn.querySelector('i');
+        if (i) i.style.transform = abierto ? '' : 'rotate(180deg)';
+    }
+
+    // ========== WEBSOCKETS MONITOR ==========
+    let monitorSocket = null;
+
+    function setWs(on, txt) {
+        const el = document.getElementById('wsStatus');
+        if (!el) return;
+        el.className = 'mon-ws' + (on ? ' on' : '');
+        el.innerHTML = '<i></i><span>' + txt + '</span>';
+    }
+
+    function connectMonitor() {
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        monitorSocket = new WebSocket(wsProtocol + window.location.host + '/ws/sri/monitor/');
+        monitorSocket.onopen = () => setWs(true, 'En vivo');
+        monitorSocket.onmessage = function(e) {
+            const data = JSON.parse(e.data);
+            updateRow(data);
+            avisoDe(data);
+        };
+        monitorSocket.onclose = function() {
+            setWs(false, 'Reconectando…');
+            setTimeout(connectMonitor, 3000);
+        };
+    }
+
+    function updateRow(data) {
+        const id = data.comprobante_id;
+        let row = document.getElementById('row-' + id);
+        if (!row) {
+            setTimeout(() => window.location.reload(), 1500);
+            return;
+        }
+        row.classList.add('row-updating');
+        setTimeout(() => row.classList.remove('row-updating'), 2000);
+
+        const progressBar = document.getElementById('progress-' + id);
+        const percentLabel = document.getElementById('percent-' + id);
+        let percent = '0%', color = '#3b82f6';
+        const est = (data.estado || '').toUpperCase();
+        if (est === 'AUTORIZADO' || est === 'AUTORIZADA') { percent = '100%'; color = '#16a34a'; }
+        else if (est === 'RECIBIDO') percent = '75%';
+        else if (est === 'FIRMADO') percent = '50%';
+        else if (est === 'GENERADO') percent = '25%';
+        else if (['ERROR', 'RECHAZADO', 'DEVUELTO', 'NEGADO'].includes(est)) { percent = '100%'; color = '#dc2626'; }
+        if (progressBar) { progressBar.style.width = percent; progressBar.style.background = color; }
+        if (percentLabel) percentLabel.textContent = percent;
+
+        const statusBadge = document.getElementById('status-' + id);
+        if (statusBadge) { statusBadge.className = 'status-badge status-' + est.toLowerCase(); statusBadge.textContent = data.estado; }
+
+        if (data.mensajes_error) {
+            const msgEl = document.getElementById('msg-' + id);
+            if (msgEl) msgEl.textContent = data.mensajes_error;
+        }
+        if (data.clave_acceso || data.numero_autorizacion) {
+            const claveEl = document.getElementById('clave-' + id);
+            if (claveEl) claveEl.textContent = data.numero_autorizacion || data.clave_acceso;
+        }
+        if (data.email_enviado !== undefined) {
+            const emailCol = document.getElementById('col-email-' + id);
+            if (emailCol) emailCol.innerHTML = badgeEmail(data.email_enviado, data.email_mensaje || '');
+        }
+        // Al autorizarse hay que mostrar los botones de PDF/XML
+        if ((est === 'AUTORIZADO' || est === 'AUTORIZADA') && /Proceso finalizado/i.test(data.mensaje || '')) {
+            setTimeout(() => window.location.reload(), 3500);
+        }
+    }
+
+    async function reintentarFactura(id) {
+        if (!confirm('¿Reintentar el procesamiento de esta factura ante el SRI?')) return;
+        const btn = document.getElementById('btn-retry-' + id);
+        try {
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+            const resp = await fetch(`/electronic-invoicing/reintentar/factura/${id}/`, {
+                method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' }
+            });
+            const res = await resp.json();
+            if (res.status !== 'success') {
+                aviso('No se pudo reintentar', res.message, 'bad');
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>'; }
+            }
+        } catch (e) {
+            aviso('Error de comunicación', 'Intenta de nuevo.', 'bad');
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>'; }
+        }
+    }
+
+    async function reenviarEmail(id) {
+        if (!confirm('¿Reenviar esta factura por correo al cliente?')) return;
+        const btn = document.getElementById('btn-email-' + id);
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+        try {
+            const resp = await fetch(`/electronic-invoicing/reenviar/email/${id}/`, {
+                method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' }
+            });
+            const res = await resp.json();
+            aviso(res.status === 'success' ? 'Correo enviado' : 'No se pudo enviar', res.message, res.status === 'success' ? 'ok' : 'bad');
+        } catch (e) {
+            aviso('Error de comunicación', 'Intenta de nuevo.', 'bad');
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-envelope-arrow-up"></i>'; }
+        }
+    }
+
+    async function reimprimirTicket(ventaId) {
+        if (!ventaId || ventaId === 'None') { aviso('Sin venta asociada', 'Este comprobante no tiene venta.', 'warn'); return; }
+        try {
+            const resp = await fetch(`/ventas/imprimir-ticket/${ventaId}/`, {
+                method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' }, body: '{}'
+            });
+            const res = await resp.json();
+            aviso(res.success ? 'Ticket enviado a imprimir' : 'No se pudo imprimir', res.message || '', res.success ? 'ok' : 'bad');
+        } catch (e) {
+            aviso('Error de comunicación', 'No se pudo reimprimir.', 'bad');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', connectMonitor);
+</script>

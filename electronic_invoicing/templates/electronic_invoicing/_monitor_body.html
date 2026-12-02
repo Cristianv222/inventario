@@ -1,0 +1,125 @@
+<div class="mon-wrap">
+    <div class="mon-head">
+        <div>
+            <h2>Monitor de Facturación Electrónica</h2>
+            <p>Estado de cada factura ante el SRI y de su correo, en tiempo real.</p>
+        </div>
+        <div class="d-flex gap-3 align-items-center flex-wrap">
+            <span id="wsStatus" class="mon-ws"><i></i><span>Desconectado</span></span>
+            <a href="{% url 'electronic_invoicing:gestion' %}" class="btn btn-outline-secondary px-3">
+                <i class="bi bi-gear me-1"></i> Configuración SRI
+            </a>
+        </div>
+    </div>
+
+    <div class="mon-stats">
+        <div class="mon-stat"><div class="ico ico-ok"><i class="bi bi-check-circle"></i></div>
+            <div><div class="num">{{ stats.autorizados }}</div><div class="lbl">Autorizadas hoy</div></div></div>
+        <div class="mon-stat"><div class="ico ico-run"><i class="bi bi-arrow-repeat"></i></div>
+            <div><div class="num">{{ stats.recibidos }}</div><div class="lbl">En proceso con el SRI</div></div></div>
+        <div class="mon-stat"><div class="ico ico-bad"><i class="bi bi-x-circle"></i></div>
+            <div><div class="num">{{ stats.rechazados|add:stats.errores }}</div><div class="lbl">Rechazadas o con error hoy</div></div></div>
+        <div class="mon-stat"><div class="ico ico-mail"><i class="bi bi-envelope-exclamation"></i></div>
+            <div><div class="num">{{ stats.correos_por_corregir }}</div><div class="lbl">Correos por corregir (7 días)</div></div></div>
+    </div>
+
+    <div class="mon-card mon-filters">
+        <form method="get" class="row g-4 align-items-end">
+            {% if request.GET.embed == 'true' %}<input type="hidden" name="embed" value="true">{% endif %}
+            <div class="col-12 col-md-3">
+                <label>Desde</label>
+                <input type="date" name="fecha_inicio" class="form-control" value="{{ request.GET.fecha_inicio|default:'' }}">
+            </div>
+            <div class="col-12 col-md-3">
+                <label>Hasta</label>
+                <input type="date" name="fecha_fin" class="form-control" value="{{ request.GET.fecha_fin|default:'' }}">
+            </div>
+            <div class="col-12 col-md-3">
+                <label>Estado SRI</label>
+                <select name="estado" class="form-select">
+                    <option value="" {% if not request.GET.estado %}selected{% endif %}>Todos</option>
+                    <option value="AUTORIZADO" {% if request.GET.estado == 'AUTORIZADO' %}selected{% endif %}>Autorizados</option>
+                    <option value="NO_AUTORIZADO" {% if request.GET.estado == 'NO_AUTORIZADO' %}selected{% endif %}>No autorizados</option>
+                    <option value="FIRMADO" {% if request.GET.estado == 'FIRMADO' %}selected{% endif %}>Firmados</option>
+                    <option value="RECIBIDO" {% if request.GET.estado == 'RECIBIDO' %}selected{% endif %}>Recibidos</option>
+                    <option value="DEVUELTO" {% if request.GET.estado == 'DEVUELTO' %}selected{% endif %}>Devueltos</option>
+                    <option value="RECHAZADO" {% if request.GET.estado == 'RECHAZADO' %}selected{% endif %}>Rechazados</option>
+                    <option value="ERROR" {% if request.GET.estado == 'ERROR' %}selected{% endif %}>Error interno</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-funnel me-1"></i> Filtrar</button>
+                <a href="?{% if request.GET.embed == 'true' %}embed=true{% endif %}" class="btn btn-outline-secondary">Limpiar</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="mon-card">
+        <table class="mon-table" id="comprobantesTable">
+            <thead>
+                <tr>
+                    <th>Factura</th>
+                    <th>Cliente</th>
+                    <th>Estado SRI</th>
+                    <th>Correo</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="comprobanteRows">
+                {% for c in comprobantes %}
+                <tr class="mon-row" id="row-{{ c.id }}" data-status="{{ c.estado }}">
+                    <td>
+                        <div class="mon-fac">{{ c.venta.numero_factura }}</div>
+                        <div class="mon-sub">{{ c.fecha_registro|date:"d/m/Y H:i" }}</div>
+                    </td>
+                    <td>
+                        <div class="mon-name">{{ c.venta.cliente.get_nombre_completo|default:"Consumidor final" }}</div>
+                        <div class="mon-sub">{{ c.venta.cliente.identificacion|default:"9999999999999" }}</div>
+                    </td>
+                    <td id="col-estado-{{ c.id }}" style="min-width:200px;">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="status-badge status-{{ c.estado|lower }}" id="status-{{ c.id }}">{{ c.estado }}</span>
+                            <small id="percent-{{ c.id }}" class="text-muted fw-semibold">{% if c.estado == 'AUTORIZADO' %}100%{% elif c.estado == 'RECIBIDO' %}75%{% elif c.estado == 'FIRMADO' %}50%{% elif c.estado == 'GENERADO' %}25%{% else %}0%{% endif %}</small>
+                        </div>
+                        <div class="mon-prog"><div id="progress-{{ c.id }}" style="width: {% if c.estado == 'AUTORIZADO' %}100%{% elif c.estado == 'RECIBIDO' %}75%{% elif c.estado == 'FIRMADO' %}50%{% elif c.estado == 'GENERADO' %}25%{% else %}0%{% endif %}; background: {% if c.estado == 'AUTORIZADO' %}#16a34a{% elif c.estado == 'RECHAZADO' or c.estado == 'ERROR' or c.estado == 'DEVUELTO' %}#dc2626{% else %}#3b82f6{% endif %};"></div></div>
+                    </td>
+                    <td style="min-width:200px;">
+                        <div id="col-email-{{ c.id }}">{% include "electronic_invoicing/_email_badge.html" %}</div>
+                        <div class="mon-sub">{{ c.venta.cliente.email|default:"Sin correo" }}</div>
+                    </td>
+                    <td>
+                        <div class="mon-actions">
+                            <button type="button" class="mon-btn" title="Ver detalles" onclick="toggleDetalle('{{ c.id }}', this)"><i class="bi bi-chevron-down"></i></button>
+                            <button type="button" class="mon-btn" onclick="reimprimirTicket('{{ c.venta.id }}')" title="Reimprimir ticket" id="btn-print-{{ c.id }}"><i class="bi bi-printer"></i></button>
+                            {% if c.estado != 'AUTORIZADO' %}
+                            <button type="button" class="mon-btn retry" onclick="reintentarFactura('{{ c.id }}')" title="Reintentar ante el SRI" id="btn-retry-{{ c.id }}"><i class="bi bi-arrow-clockwise"></i></button>
+                            {% endif %}
+                            {% if c.estado == 'AUTORIZADO' %}
+                            <button type="button" class="mon-btn mail" onclick="reenviarEmail('{{ c.id }}')" title="Reenviar por correo" id="btn-email-{{ c.id }}"><i class="bi bi-envelope-arrow-up"></i></button>
+                            {% endif %}
+                            {% if c.xml_autorizado or c.xml_firmado or c.xml_generado %}
+                            <a href="{% url 'electronic_invoicing:descargar_xml' c.id %}" class="mon-btn xml" title="Descargar XML" download><i class="bi bi-filetype-xml"></i></a>
+                            {% endif %}
+                            {% if c.estado == 'AUTORIZADO' or c.pdf_ride %}
+                            <a href="{% url 'electronic_invoicing:descargar_pdf' c.id %}" target="_blank" class="mon-btn pdf" title="Descargar PDF"><i class="bi bi-filetype-pdf"></i></a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                <tr class="mon-det" id="det-{{ c.id }}" style="display:none;">
+                    <td colspan="5">
+                        <div class="mon-det-grid">
+                            <div><span>Observaciones</span><div id="msg-{{ c.id }}">{{ c.mensajes_error|default:"Sin observaciones" }}</div></div>
+                            <div><span>Clave de acceso / autorización</span><div id="clave-{{ c.id }}">{{ c.clave_acceso|default:"Esperando clave..." }}</div></div>
+                            <div><span>Detalle del correo</span><div>{{ c.email_mensaje|default:"Aún no se ha enviado" }}</div></div>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5"><div class="mon-empty"><i class="bi bi-inbox"></i>No hay facturas en este rango</div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="monToasts" aria-live="polite"></div>
