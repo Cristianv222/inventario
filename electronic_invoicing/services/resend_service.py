@@ -43,8 +43,9 @@ class ResendInvoicingService:
                 return cfg.resend_api_key.strip()
         except Exception as e:
             logger.error(f"Error consultando resend_api_key en BD: {e}")
-            
-        return ""
+
+        # Respaldo: variable de entorno RESEND_API_KEY (.env.prod) si la BD no tiene clave
+        return (getattr(settings, 'RESEND_API_KEY', None) or os.environ.get('RESEND_API_KEY') or '').strip()
 
     @staticmethod
     def enviar_comprobante(comprobante):

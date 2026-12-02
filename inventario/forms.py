@@ -235,6 +235,19 @@ class ConfiguracionTiendaForm(forms.ModelForm):
         if 'resend_api_key' in self.fields:
             self.fields['resend_api_key'].required = False
 
+    def _conservar_si_vacio(self, campo):
+        """Una clave guardada no se borra por dejar el campo vacío al guardar otros ajustes."""
+        nuevo = (self.cleaned_data.get(campo) or '').strip()
+        if not nuevo and self.instance and self.instance.pk:
+            return getattr(self.instance, campo, '') or ''
+        return nuevo
+
+    def clean_resend_api_key(self):
+        return self._conservar_si_vacio('resend_api_key')
+
+    def clean_groq_api_key(self):
+        return self._conservar_si_vacio('groq_api_key')
+
 
 class CodigoPromocionalForm(forms.ModelForm):
     """Formulario para crear y editar cupones promocionales"""
