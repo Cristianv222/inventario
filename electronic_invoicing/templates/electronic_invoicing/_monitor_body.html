@@ -95,7 +95,7 @@
                             <button type="button" class="mon-btn retry" onclick="reintentarFactura('{{ c.id }}')" title="Reintentar ante el SRI" id="btn-retry-{{ c.id }}"><i class="bi bi-arrow-clockwise"></i></button>
                             {% endif %}
                             {% if c.estado == 'AUTORIZADO' %}
-                            <button type="button" class="mon-btn mail" onclick="reenviarEmail('{{ c.id }}')" title="Reenviar por correo" id="btn-email-{{ c.id }}"><i class="bi bi-envelope-arrow-up"></i></button>
+                            <button type="button" class="mon-btn mail" onclick="reenviarEmail('{{ c.id }}')" title="Reenviar por correo" id="btn-email-{{ c.id }}"><i class="bi bi-send"></i></button>
                             {% endif %}
                             {% if c.xml_autorizado or c.xml_firmado or c.xml_generado %}
                             <a href="{% url 'electronic_invoicing:descargar_xml' c.id %}" class="mon-btn xml" title="Descargar XML" download><i class="bi bi-filetype-xml"></i></a>

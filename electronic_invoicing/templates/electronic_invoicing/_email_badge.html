@@ -1,7 +1,7 @@
 {% comment %}Estado del correo de una factura. Variable: c (comprobante).{% endcomment %}
 {% if 'Rebotó' in c.email_mensaje %}
     <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="{{ c.email_mensaje }}">
-        <i class="bi bi-envelope-x-fill me-1"></i> Correo inexistente
+        <i class="bi bi-x-circle-fill me-1"></i> Correo inexistente
     </span>
 {% elif 'spam' in c.email_mensaje %}
     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="{{ c.email_mensaje }}">
@@ -13,7 +13,7 @@
     </span>
 {% elif 'Sin correo' in c.email_mensaje %}
     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="Agrega el correo en la ficha del cliente y reenvía">
-        <i class="bi bi-envelope-slash me-1"></i> Sin correo
+        <i class="bi bi-slash-circle me-1"></i> Sin correo
     </span>
 {% elif c.email_enviado and 'Entregado' in c.email_mensaje %}
     <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="{{ c.email_mensaje }}">
@@ -21,7 +21,7 @@
     </span>
 {% elif c.email_enviado %}
     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="{{ c.email_mensaje }}">
-        <i class="bi bi-envelope-arrow-up-fill me-1"></i> Enviado
+        <i class="bi bi-send-fill me-1"></i> Enviado
     </span>
 {% elif c.email_mensaje %}
     <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2" style="font-size: 0.65rem;" title="{{ c.email_mensaje }}">

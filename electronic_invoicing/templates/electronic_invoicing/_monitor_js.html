@@ -2,12 +2,12 @@
     function badgeEmail(enviado, msg) {
         const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
         const mk = (cls, ico, txt) => `<span class="badge bg-${cls}-subtle text-${cls} border border-${cls}-subtle rounded-pill px-2 mail-badge" title="${esc(msg)}"><i class="bi bi-${ico}"></i> ${txt}</span>`;
-        if (msg.includes('Rebotó')) return mk('danger', 'envelope-x-fill', 'Correo inexistente');
+        if (msg.includes('Rebotó')) return mk('danger', 'x-circle-fill', 'Correo inexistente');
         if (msg.includes('spam')) return mk('warning', 'envelope-exclamation-fill', 'Marcado spam');
         if (msg.includes('Consumidor final')) return mk('secondary', 'person', 'No aplica');
-        if (msg.includes('Sin correo')) return mk('warning', 'envelope-slash', 'Sin correo');
+        if (msg.includes('Sin correo')) return mk('warning', 'slash-circle', 'Sin correo');
         if (enviado && msg.includes('Entregado')) return mk('success', 'envelope-check-fill', 'Entregado');
-        if (enviado) return mk('info', 'envelope-arrow-up-fill', 'Enviado');
+        if (enviado) return mk('info', 'send-fill', 'Enviado');
         if (msg) return mk('danger', 'envelope-exclamation-fill', 'Error');
         return mk('secondary', 'envelope', 'Pendiente');
     }
@@ -148,7 +148,7 @@
         } catch (e) {
             aviso('Error de comunicación', 'Intenta de nuevo.', 'bad');
         } finally {
-            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-envelope-arrow-up"></i>'; }
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send"></i>'; }
         }
     }
 
