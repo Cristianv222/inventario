@@ -440,6 +440,27 @@
                 </div>
             </div>
             
+            <!-- Técnicos que ven esta orden en su panel (se guarda al marcar) -->
+            <div class="info-card">
+                <h5 class="mb-1">
+                    <i class="fas fa-eye text-info me-2"></i>
+                    Visible para técnicos
+                </h5>
+                <p class="small text-muted mb-3">Los marcados ven esta orden en su panel, en tiempo real, sin precios y sin poder editar.</p>
+                <form id="formVisibles" method="post" action="{% url 'taller:asignar_tecnicos_orden' orden.pk %}">
+                    {% csrf_token %}
+                    {% for t in tecnicos_activos %}
+                    <div class="form-check mb-1">
+                        <input class="form-check-input chk-visible" type="checkbox" name="tecnicos" value="{{ t.pk }}" id="vis{{ t.pk }}" {% if t.pk in ids_visibles %}checked{% endif %}>
+                        <label class="form-check-label" for="vis{{ t.pk }}">{{ t.get_nombre_completo }}</label>
+                    </div>
+                    {% empty %}
+                    <span class="text-muted small">No hay técnicos activos.</span>
+                    {% endfor %}
+                </form>
+                <small id="visEstado" class="text-muted d-block mt-2"></small>
+            </div>
+
             <!-- Información del Técnico -->
             <div class="info-card">
                 <h5 class="mb-1">
@@ -589,6 +610,20 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(function () {
+    var form = document.getElementById('formVisibles');
+    if (!form) return;
+    var est = document.getElementById('visEstado');
+    form.addEventListener('change', function () {
+        est.textContent = 'Guardando…';
+        fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { est.textContent = j.ok ? 'Guardado: lo ven ' + j.total + ' técnico(s)' : 'No se pudo guardar'; })
+            .catch(function () { est.textContent = 'No se pudo guardar, intenta otra vez'; });
+    });
+})();
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // Modal de cambio de estado

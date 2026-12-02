@@ -49,6 +49,7 @@ urlpatterns = [
     path('ordenes/<int:pk>/', views.OrdenTrabajoDetailView.as_view(), name='orden_detail'),
     path('ordenes/<int:pk>/editar/', views.OrdenTrabajoUpdateView.as_view(), name='orden_update'),
     path('ordenes/<int:pk>/cambiar-estado/', views.cambiar_estado_orden, name='cambiar_estado_orden'),
+    path('ordenes/<int:pk>/tecnicos-visibles/', views.asignar_tecnicos_orden, name='asignar_tecnicos_orden'),
     path('ordenes/<int:pk>/exportar-pos/', views.exportar_orden_a_pos, name='exportar_orden_a_pos'),
 
     # APIs para el POS

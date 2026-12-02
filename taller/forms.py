@@ -176,7 +176,7 @@ class OrdenTrabajoForm(forms.ModelForm):
         model = OrdenTrabajo
         fields = [
             'cliente', 'moto_marca', 'moto_modelo', 'moto_cilindraje',
-            'moto_color', 'moto_placa', 'tecnico_principal', 'tecnicos_apoyo',
+            'moto_color', 'moto_placa', 'tecnico_principal',
             'fecha_prometida', 'motivo_ingreso', 'diagnostico_inicial',
             'estado', 'prioridad', 'kilometraje_entrada', 'nivel_combustible',
             'anticipo', 'observaciones_cliente', 'observaciones_tecnico'
@@ -189,7 +189,6 @@ class OrdenTrabajoForm(forms.ModelForm):
             'moto_color': forms.TextInput(attrs={'class': 'form-control'}),
             'moto_placa': forms.TextInput(attrs={'class': 'form-control'}),
             'tecnico_principal': forms.Select(attrs={'class': 'form-select'}),
-            'tecnicos_apoyo': forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}),
             'observaciones_tecnico': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'fecha_prometida': forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}),
             'motivo_ingreso': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
@@ -208,14 +207,9 @@ class OrdenTrabajoForm(forms.ModelForm):
         self.fields['tecnico_principal'].queryset = Tecnico.objects.filter(
             estado='ACTIVO', activo=True
         )
-        self.fields['tecnicos_apoyo'].queryset = Tecnico.objects.filter(
-            estado='ACTIVO', activo=True
-        )
         # El principal es solo de referencia (quien recibió y evaluó la moto): no recibe comisión.
         self.fields['tecnico_principal'].label = 'Técnico responsable (referencia)'
         # Los técnicos marcados aquí ven la orden en su panel (solo lectura, sin precios).
-        self.fields['tecnicos_apoyo'].label = 'Técnicos que verán esta orden en su panel'
-        self.fields['tecnicos_apoyo'].required = False
         self.fields['observaciones_tecnico'].label = 'Diagnóstico del técnico'
         self.fields['observaciones_tecnico'].required = False
         

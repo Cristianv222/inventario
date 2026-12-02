@@ -397,6 +397,9 @@ class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
             fila['total'] += srv.precio_servicio or Decimal('0')
         context['tecnicos_intervinieron'] = list(por_tecnico.values())
         context['servicios_sin_tecnico'] = sin_tecnico
+        # Selector rápido: qué técnicos ven esta orden en su panel
+        context['tecnicos_activos'] = Tecnico.objects.filter(estado='ACTIVO', activo=True).order_by('nombres')
+        context['ids_visibles'] = set(orden.tecnicos_apoyo.values_list('pk', flat=True))
         context['seguimientos'] = orden.seguimientos.select_related('usuario')[:10]
         
         # Agregar información de la moto de forma segura
@@ -759,6 +762,17 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
     
     def get_success_url(self):
         return reverse_lazy('taller:orden_detail', kwargs={'pk': self.object.pk})
+
+@login_required
+@require_POST
+def asignar_tecnicos_orden(request, pk):
+    """Marca qué técnicos ven esta orden en su panel (solo lectura, sin precios)."""
+    orden = get_object_or_404(OrdenTrabajo, pk=pk)
+    ids = [i for i in request.POST.getlist('tecnicos') if i.isdigit()]
+    tecnicos = Tecnico.objects.filter(pk__in=ids, estado='ACTIVO', activo=True)
+    orden.tecnicos_apoyo.set(tecnicos)
+    return JsonResponse({'ok': True, 'total': tecnicos.count()})
+
 
 @login_required
 @require_POST
