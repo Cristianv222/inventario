@@ -316,10 +316,19 @@ class SRIService:
             return False
     
     def _validar_ruc(self, ruc: str) -> bool:
-        """Valida RUC ecuatoriano"""
+        """Valida RUC ecuatoriano: 0-5 persona natural (cédula + establecimiento), 6 pública, 9 privada."""
         try:
-            if not ruc.isdigit() or len(ruc) != 13:
+            if not ruc.isdigit() or len(ruc) != 13 or ruc[10:] == '000':
                 return False
+            provincia = int(ruc[:2])
+            if not (1 <= provincia <= 24 or provincia == 30):
+                return False
+            tercero = int(ruc[2])
+            if tercero < 6:
+                return self._validar_cedula(ruc[:10])
+            return tercero in (6, 9)
+        except Exception:
+            return False
             
             # Si termina en 001, es RUC de persona natural
             if ruc.endswith('001'):

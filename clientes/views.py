@@ -975,9 +975,23 @@ def _validar_cedula_ecuatoriana(cedula):
     return digito_verificador == int(cedula[9])
 
 def _validar_ruc_ecuatoriano(ruc):
-    """Valida RUC ecuatoriano (13 dígitos)"""
-    if not ruc or len(ruc) != 13 or not ruc.isdigit():
+    """Valida RUC ecuatoriano (13 dígitos).
+
+    El tercer dígito dice el tipo: 0-5 persona natural (los 10 primeros son su cédula),
+    6 sociedad pública, 9 sociedad privada. Los últimos 3 son el establecimiento (001, 002...).
+    """
+    ruc = (ruc or '').strip()
+    if len(ruc) != 13 or not ruc.isdigit():
         return False
+    if ruc[10:] == '000':
+        return False
+    provincia = int(ruc[:2])
+    if not (1 <= provincia <= 24 or provincia == 30):
+        return False
+    tercero = int(ruc[2])
+    if tercero < 6:
+        return _validar_cedula_ecuatoriana(ruc[:10])
+    return tercero in (6, 9)
     
     # RUC de persona natural (cédula + 001)
     if ruc.endswith('001'):

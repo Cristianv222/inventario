@@ -207,19 +207,17 @@ class ClienteForm(forms.ModelForm):
         return digito_verificador == int(cedula[9])
     
     def _validar_ruc(self, ruc):
-        """Valida RUC ecuatoriano"""
-        if len(ruc) == 13:
-            # RUC de persona natural (cédula + 001)
-            if ruc.endswith('001'):
-                return self._validar_cedula(ruc[:10])
-        elif len(ruc) == 13:
-            # RUC de empresa
-            tercero = int(ruc[2])
-            if tercero >= 6 and tercero <= 9:
-                # Validación específica para RUC de empresa
-                return True
-        
-        return False
+        """Valida RUC ecuatoriano: 0-5 persona natural (cédula + establecimiento), 6 pública, 9 privada."""
+        ruc = (ruc or '').strip()
+        if len(ruc) != 13 or not ruc.isdigit() or ruc[10:] == '000':
+            return False
+        provincia = int(ruc[:2])
+        if not (1 <= provincia <= 24 or provincia == 30):
+            return False
+        tercero = int(ruc[2])
+        if tercero < 6:
+            return self._validar_cedula(ruc[:10])
+        return tercero in (6, 9)
 
 class MotoForm(forms.ModelForm):
     """Formulario para crear/editar motos"""

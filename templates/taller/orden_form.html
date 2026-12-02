@@ -1326,7 +1326,7 @@
                         <div class="col-md-4">
                             <div class="form-group mb-3">
                                 <label class="form-label text-muted small"><i class="fas fa-id-card text-primary"></i> Tipo Doc. *</label>
-                                <select class="form-select" id="newCustomerTipoId" required>
+                                <select class="form-select" id="newCustomerTipoId" required onchange="validateIdentification()">
                                     <option value="CEDULA" selected>Cédula</option>
                                     <option value="RUC">RUC</option>
                                     <option value="PASAPORTE">Pasaporte</option>
@@ -1458,7 +1458,10 @@ function handleCreateCustomer(event) {
                 selectCliente(nuevoCliente);
             }, 300);
         } else {
-            alert(data.mensaje || 'Error al crear cliente');
+            // El motivo exacto se muestra junto al campo (cédula/RUC inválido, ya existe, etc.)
+            const vm = document.getElementById('identificationValidation');
+            if (vm) vm.textContent = data.mensaje || 'No se pudo crear el cliente';
+            showToast(data.mensaje || 'No se pudo crear el cliente', 'warning');
         }
     })
     .catch(error => {
@@ -1476,12 +1479,14 @@ function validateIdentification() {
     const validationMessage = document.getElementById('identificationValidation');
     const value = idInput.value.trim();
     
-    // Validación básica simple (se puede mejorar según país)
-    if (value.length > 0 && value.length < 10) {
-        validationMessage.textContent = 'La identificación debe tener al menos 10 caracteres';
-    } else {
-        validationMessage.textContent = '';
+    const tipo = document.getElementById('newCustomerTipoId').value;
+    let msg = '';
+    if (value.length > 0) {
+        if (tipo === 'CEDULA' && !/^\d{10}$/.test(value)) msg = 'La cédula tiene 10 dígitos';
+        else if (tipo === 'RUC' && !/^\d{13}$/.test(value)) msg = 'El RUC tiene 13 dígitos (termina en 001)';
+        else if (tipo === 'PASAPORTE' && value.length < 6) msg = 'El pasaporte debe tener al menos 6 caracteres';
     }
+    validationMessage.textContent = msg;
 }
 
 function getCsrfToken() {
