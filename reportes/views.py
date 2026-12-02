@@ -437,7 +437,7 @@ def reporte_tecnicos(request):
     from ventas.models import DetalleVenta
     resumen_tecnicos = []
     for tec in tecnicos:
-        ordenes_tec = ordenes_periodo.filter(tecnico_principal=tec)
+        ordenes_tec = ordenes_periodo.filter(servicios__tecnico_asignado=tec).distinct()
 
         # Servicios desde OrdenTrabajo
         servicios_tec = ServicioOrden.objects.filter(
@@ -472,7 +472,8 @@ def reporte_tecnicos(request):
         )['p'] or 0
 
         # Total facturado = ordenes taller + ventas POS
-        total_ordenes = ordenes_tec.aggregate(t=Sum('precio_total'))['t'] or Decimal('0')
+        # mano de obra de los servicios que hizo ESTE técnico (no el total de la orden)
+        total_ordenes = servicios_tec.aggregate(t=Sum('precio_servicio'))['t'] or Decimal('0')
         total_pos = detalles_pos.aggregate(t=Sum('total'))['t'] or Decimal('0')
         total_facturado = total_ordenes + total_pos
 
@@ -496,7 +497,7 @@ def reporte_tecnicos(request):
     if tecnico_id:
         try:
             tec_sel = Tecnico.objects.get(id=tecnico_id)
-            ordenes_sel = ordenes_periodo.filter(tecnico_principal=tec_sel)
+            ordenes_sel = ordenes_periodo.filter(servicios__tecnico_asignado=tec_sel).distinct()
 
             # Servicios agrupados por tipo
             # Servicios desde ventas POS

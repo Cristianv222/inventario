@@ -21,7 +21,7 @@ def _trabajos_basicos_tecnico(tecnico, inicio, fin):
     from ventas.models import DetalleVenta
     out = []
     ordenes = OrdenTrabajo.objects.filter(
-        Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)
+        Q(servicios__tecnico_asignado=tecnico)
     ).filter(
         Q(estado__in=['COMPLETADO', 'ENTREGADO']) | Q(facturado=True) | Q(venta__isnull=False)
     ).filter(
@@ -37,13 +37,10 @@ def _trabajos_basicos_tecnico(tecnico, inicio, fin):
         f = orden.fecha_completado or (orden.venta.fecha_hora if orden.venta else None) or orden.fecha_entrega or orden.fecha_ingreso
         fd = timezone.localtime(f).date() if f else inicio
         servs = [x for x in orden.servicios.all()
-                 if (x.tecnico_asignado_id == tecnico.id) or (x.tecnico_asignado_id is None and orden.tecnico_principal_id == tecnico.id)]
+                 if x.tecnico_asignado_id == tecnico.id]
         if servs:
             for x in servs:
                 out.append({'fecha_date': fd, 'valor': x.precio_servicio or Decimal('0'), 'tipo': 'ORDEN'})
-        elif orden.tecnico_principal_id == tecnico.id and orden.precio_mano_obra and orden.precio_mano_obra > 0:
-            out.append({'fecha_date': fd, 'valor': orden.precio_mano_obra, 'tipo': 'ORDEN'})
-
     pos = DetalleVenta.objects.filter(
         tecnico=tecnico, es_servicio=True, venta__estado='COMPLETADA',
         venta__fecha_hora__date__gte=inicio, venta__fecha_hora__date__lte=fin,

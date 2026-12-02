@@ -210,6 +210,8 @@ class OrdenTrabajoForm(forms.ModelForm):
         self.fields['tecnicos_apoyo'].queryset = Tecnico.objects.filter(
             estado='ACTIVO', activo=True
         )
+        # El principal es solo de referencia (quien recibió y evaluó la moto): no recibe comisión.
+        self.fields['tecnico_principal'].label = 'Técnico responsable (referencia)'
         
         # Si estamos editando una orden existente, prellenar la identificación del cliente
         if self.instance and self.instance.pk and self.instance.cliente:
@@ -327,8 +329,9 @@ class ServicioOrdenForm(forms.ModelForm):
             estado='ACTIVO', activo=True
         )
         
-        # ✅ Hacer campos opcionales
-        self.fields['tecnico_asignado'].required = False
+        # Cada servicio lleva SU técnico (obligatorio): a él se le acredita la comisión.
+        self.fields['tecnico_asignado'].required = True
+        self.fields['tecnico_asignado'].label = 'Técnico del servicio'
         self.fields['precio_servicio'].required = False  # ✅ CORREGIDO
         self.fields['observaciones'].required = False
 

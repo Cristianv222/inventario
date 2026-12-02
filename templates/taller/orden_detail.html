@@ -442,10 +442,11 @@
             
             <!-- Información del Técnico -->
             <div class="info-card">
-                <h5 class="mb-3">
+                <h5 class="mb-1">
                     <i class="fas fa-user-cog text-primary me-2"></i>
-                    Técnico Asignado
+                    Técnico responsable
                 </h5>
+                <p class="small text-muted mb-3">De referencia: recibió y evaluó la moto. No recibe comisión por los servicios de otros técnicos.</p>
                 <p class="mb-1"><strong>{{ orden.tecnico_principal.get_nombre_completo }}</strong></p>
                 <p class="mb-1">Código: {{ orden.tecnico_principal.codigo }}</p>
                 <p class="mb-0">
@@ -462,6 +463,35 @@
                 {% endif %}
             </div>
             
+            <!-- Técnicos que intervinieron: a cada uno se le acredita solo lo que hizo -->
+            <div class="info-card">
+                <h5 class="mb-3">
+                    <i class="fas fa-users-gear text-success me-2"></i>
+                    Técnicos que intervinieron
+                </h5>
+                {% for fila in tecnicos_intervinieron %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong>{{ fila.tecnico.get_nombre_completo }}</strong>
+                        <span class="fw-bold">${{ fila.total|floatformat:2 }}</span>
+                    </div>
+                    <ul class="small text-muted mb-0 ps-3">
+                        {% for s in fila.servicios %}
+                        <li>{{ s.nombre_servicio_personalizado|default:s.tipo_servicio.nombre }} &middot; ${{ s.precio_servicio|floatformat:2 }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% empty %}
+                <p class="text-muted small mb-0">Aún no hay servicios con técnico asignado.</p>
+                {% endfor %}
+                {% if servicios_sin_tecnico %}
+                <div class="alert alert-warning py-2 small mb-0 mt-2">
+                    <i class="fas fa-triangle-exclamation me-1"></i>
+                    {{ servicios_sin_tecnico|length }} servicio(s) sin técnico: no se acreditan a nadie. Edita la orden y elige el técnico de cada uno.
+                </div>
+                {% endif %}
+            </div>
+
             <!-- Timeline de Seguimiento -->
             <div class="info-card">
                 <h5 class="mb-3">

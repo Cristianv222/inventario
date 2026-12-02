@@ -960,8 +960,9 @@
                     
                     <div class="form-row cols-2">
                         <div class="form-group">
-                            <label class="form-label">Técnico Principal *</label>
+                            <label class="form-label">Técnico responsable (referencia) *</label>
                             {{ form.tecnico_principal }}
+                            <small class="text-muted d-block mt-1">Solo de referencia: quién recibió y evaluó la moto. <strong>No recibe comisión</strong>; cada servicio se acredita al técnico que lo hace.</small>
                         </div>
                         <div class="form-group">
                             <label class="form-label">Fecha de Entrega</label>
@@ -1839,7 +1840,7 @@ function validateStep(step) {
             const motivo = document.querySelector('[name="motivo_ingreso"]');
             
             if (!tecnico.value || !motivo.value) {
-                alert('⚠️ Complete los campos obligatorios (Técnico Principal, Motivo de Ingreso)');
+                alert('⚠️ Complete los campos obligatorios (Técnico responsable, Motivo de Ingreso)');
                 return false;
             }
             break;
@@ -2008,15 +2009,14 @@ function selectTechnicianForService(service) {
     selectedService = service;
     document.getElementById('selectedServiceName').textContent = service.nombre;
     
+    const responsableSel = document.querySelector('[name="tecnico_principal"]');
+    const responsableId = responsableSel ? String(responsableSel.value) : '';
     const technicianList = document.getElementById('technicianList');
     technicianList.innerHTML = `
-        <div class="modal-item" onclick="assignTechnician(null)">
-            <h6 class="item-title">Sin técnico asignado</h6>
-        </div>
         ${technicians.map(tech => `
             <div class="modal-item" onclick="assignTechnician(${tech.id})">
                 <div class="item-header">
-                    <h6 class="item-title">${escapeHtml(tech.nombre)}</h6>
+                    <h6 class="item-title">${escapeHtml(tech.nombre)}${String(tech.id) === responsableId ? ' <span class="badge bg-secondary ms-1">Responsable</span>' : ''}</h6>
                 </div>
                 <div class="item-meta">
                     <span>${tech.especialidad || 'Técnico general'}</span>
@@ -2031,6 +2031,7 @@ function selectTechnicianForService(service) {
 
 function assignTechnician(technicianId) {
     if (!selectedService) return;
+    if (!technicianId) { showToast('Elige el técnico que hará este servicio', 'warning'); return; }
     
     const technician = technicians.find(t => t.id == technicianId);
     
@@ -2108,7 +2109,13 @@ function updateServiciosDisplay() {
                         </div>` :
                         `<div class="item-price">$${item.price.toFixed(2)} c/u</div>`
                     }
-                    ${item.technician_name ? `<div class="item-technician">Técnico: ${escapeHtml(item.technician_name)}</div>` : ''}
+                    <div class="item-technician mt-1">
+                        <select class="form-select form-select-sm ${item.technician_id ? '' : 'is-invalid'}" style="max-width:280px"
+                                onchange="updateServicioTecnico(${index}, this.value)">
+                            <option value="">-- Elegir técnico del servicio --</option>
+                            ${technicians.map(t => `<option value="${t.id}" ${String(t.id) === String(item.technician_id) ? 'selected' : ''}>${escapeHtml(t.nombre)}</option>`).join('')}
+                        </select>
+                    </div>
                 </div>
                 <div class="quantity-controls">
                     <button type="button" class="qty-btn" onclick="updateServicioQuantity(${index}, ${item.quantity - 1})">
@@ -2126,6 +2133,15 @@ function updateServiciosDisplay() {
             </div>
         `;
     }).join('');
+}
+
+function updateServicioTecnico(index, value) {
+    const item = serviciosFormset[index];
+    if (!item) return;
+    const t = technicians.find(x => String(x.id) === String(value));
+    item.technician_id = t ? t.id : null;
+    item.technician_name = t ? t.nombre : null;
+    updateServiciosDisplay();
 }
 
 function updateServicioField(index, field, value) {
@@ -2449,6 +2465,15 @@ document.getElementById('wizardForm').addEventListener('submit', function(e) {
         return false;
     }
     
+    // Cada servicio necesita su técnico (a él se le acredita la comisión)
+    const sinTecnico = serviciosFormset.filter(i => !i.technician_id);
+    if (sinTecnico.length) {
+        alert('⚠️ Falta elegir el técnico de: ' + sinTecnico.map(i => i.name).join(', '));
+        CONFIG.currentStep = 3;
+        updateWizard();
+        return false;
+    }
+
     // Sincronizar formsets
     syncServiciosFormset();
     syncRepuestosFormset();

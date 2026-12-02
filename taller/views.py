@@ -227,8 +227,8 @@ class TecnicoDetailView(AdminRequeridoMixin, DetailView):
         
         # Historial de órdenes recientes - CORRECCIÓN: Removido 'moto'
         context['ordenes_recientes'] = OrdenTrabajo.objects.filter(
-            tecnico_principal=tecnico
-        ).select_related('cliente').order_by('-fecha_ingreso')[:10]
+            servicios__tecnico_asignado=tecnico
+        ).distinct().select_related('cliente').order_by('-fecha_ingreso')[:10]
 
         # Historial financiero completo (comisiones pagadas, adelantos, inventario a cuenta)
         deudas = _deudas_pendientes(tecnico)
@@ -349,7 +349,9 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
                 queryset = queryset.filter(estado=estado)
                 
             if tecnico:
-                queryset = queryset.filter(tecnico_principal=tecnico)
+                queryset = queryset.filter(
+                    Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)
+                ).distinct()
                 
             if fecha_desde:
                 queryset = queryset.filter(fecha_ingreso__date__gte=fecha_desde)
@@ -381,6 +383,20 @@ class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
         
         context['servicios'] = orden.servicios.select_related('tipo_servicio', 'tecnico_asignado')
         context['repuestos'] = orden.repuestos_utilizados.select_related('producto')
+
+        # Técnicos que intervinieron: a cada uno se le acredita SOLO lo que hizo.
+        # El técnico responsable (orden.tecnico_principal) es de referencia y no recibe nada.
+        por_tecnico = {}
+        sin_tecnico = []
+        for srv in context['servicios']:
+            if srv.tecnico_asignado_id is None:
+                sin_tecnico.append(srv)
+                continue
+            fila = por_tecnico.setdefault(srv.tecnico_asignado_id, {'tecnico': srv.tecnico_asignado, 'servicios': [], 'total': Decimal('0')})
+            fila['servicios'].append(srv)
+            fila['total'] += srv.precio_servicio or Decimal('0')
+        context['tecnicos_intervinieron'] = list(por_tecnico.values())
+        context['servicios_sin_tecnico'] = sin_tecnico
         context['seguimientos'] = orden.seguimientos.select_related('usuario')[:10]
         
         # Agregar información de la moto de forma segura
@@ -859,9 +875,9 @@ def reporte_tecnicos(request):
         
         # Órdenes del técnico en el período
         ordenes = OrdenTrabajo.objects.filter(
-            tecnico_principal=tecnico,
+            servicios__tecnico_asignado=tecnico,
             fecha_ingreso__date__range=[fecha_desde, fecha_hasta]
-        )
+        ).distinct()
         
         # Servicios del técnico
         servicios = ServicioOrden.objects.filter(
@@ -872,14 +888,14 @@ def reporte_tecnicos(request):
         servicios_count = servicios.count()
         ordenes_count = ordenes.count()
         
-        # Total facturado
-        ingresos = ordenes.filter(estado='COMPLETADO').aggregate(
-            total=Sum('precio_total')
+        # Total facturado: la mano de obra de los servicios que hizo este técnico
+        ingresos = servicios.filter(orden__estado__in=['COMPLETADO', 'ENTREGADO']).aggregate(
+            total=Sum('precio_servicio')
         )['total'] or 0
         
         # Evaluaciones
         evaluaciones = EvaluacionServicio.objects.filter(
-            orden__tecnico_principal=tecnico,
+            orden__in=ordenes,
             fecha_evaluacion__date__range=[fecha_desde, fecha_hasta]
         )
         
@@ -1580,9 +1596,9 @@ def api_tecnicos(request):
         for tecnico in tecnicos:
             # Verificar disponibilidad
             ordenes_activas = OrdenTrabajo.objects.filter(
-                tecnico_principal=tecnico,
+                servicios__tecnico_asignado=tecnico,
                 estado__in=['PENDIENTE', 'EN_PROCESO']
-            ).count()
+            ).distinct().count()
             
             disponible = ordenes_activas == 0
             
@@ -1949,7 +1965,7 @@ def panel_tecnico(request, seccion='calculadora'):
     # sea técnico principal o tenga asignados servicios individuales,
     # cuya fecha de finalización o facturación pertenezca a la semana [inicio, fin].
     ordenes_sem = OrdenTrabajo.objects.filter(
-        Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)
+        Q(servicios__tecnico_asignado=tecnico)
     ).filter(
         Q(estado__in=['COMPLETADO', 'ENTREGADO']) | Q(facturado=True) | Q(venta__isnull=False)
     ).filter(
@@ -1973,7 +1989,7 @@ def panel_tecnico(request, seccion='calculadora'):
 
         servicios_orden_tec = [
             s for s in orden.servicios.all()
-            if (s.tecnico_asignado_id == tecnico.id) or (s.tecnico_asignado_id is None and orden.tecnico_principal_id == tecnico.id)
+            if s.tecnico_asignado_id == tecnico.id
         ]
 
         cliente_str = orden.cliente.get_nombre_completo() if orden.cliente else '—'
@@ -2022,34 +2038,6 @@ def panel_tecnico(request, seccion='calculadora'):
                 'estado_orden': orden.get_estado_display(),
                 'facturado': orden.facturado or (orden.venta is not None),
             })
-        elif orden.tecnico_principal_id == tecnico.id and (orden.precio_mano_obra and orden.precio_mano_obra > 0):
-            val = orden.precio_mano_obra
-            com = val * factor
-            lista_ordenes_semana.append({
-                'id': f"ORD-{orden.id}",
-                'tipo': 'ORDEN',
-                'tipo_label': 'Orden de Taller',
-                'orden_id': orden.id,
-                'venta_id': orden.venta_id,
-                'numero': orden.numero_orden,
-                'factura': orden.venta.numero_factura if orden.venta else None,
-                'fecha': fecha_orden,
-                'fecha_date': fecha_orden_date,
-                'cliente': cliente_str,
-                'vehiculo': vehiculo_str,
-                'servicio': f"Mano de obra - {orden.motivo_ingreso[:60]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}",
-                'servicios': [{
-                    'nombre': f"Mano de obra - {orden.motivo_ingreso[:60]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}",
-                    'valor': val, 'comision': com,
-                }],
-                'n_servicios': 1,
-                'valor': val,
-                'comision': com,
-                'liquidada': orden.comision_liquidada,
-                'estado_orden': orden.get_estado_display(),
-                'facturado': orden.facturado or (orden.venta is not None),
-            })
-
     # -------------------------------------------------------------------------
     # 2. SERVICIOS DE POS (Mecánica Rápida)
     # -------------------------------------------------------------------------
@@ -2546,14 +2534,15 @@ def _resumen_cuenta_tecnico(tecnico):
     base_ord = en_orden.aggregate(s=Sum(F('total') - F('iva')))['s'] or Decimal('0')
     base_pos = en_pos.aggregate(s=Sum(F('total') - F('iva')))['s'] or Decimal('0')
 
-    # Órdenes de taller completadas o facturadas donde el técnico es principal y aún no liquidadas
-    ordenes_pend = OrdenTrabajo.objects.filter(
-        tecnico_principal=tecnico,
-        comision_liquidada=False,
+    # Servicios de órdenes de taller (completadas/facturadas, aún no liquidadas) que hizo ESTE técnico.
+    # El técnico responsable (referencia) de la orden NO recibe nada por servicios de otros.
+    ordenes_pend = ServicioOrden.objects.filter(
+        tecnico_asignado=tecnico,
+        orden__comision_liquidada=False,
     ).filter(
-        Q(estado__in=['COMPLETADO', 'ENTREGADO']) | Q(facturado=True)
-    ).exclude(venta_id__in=vids)
-    base_ord_extra = ordenes_pend.aggregate(s=Sum('precio_mano_obra'))['s'] or Decimal('0')
+        Q(orden__estado__in=['COMPLETADO', 'ENTREGADO']) | Q(orden__facturado=True)
+    ).exclude(orden__venta_id__in=vids)
+    base_ord_extra = ordenes_pend.aggregate(s=Sum('precio_servicio'))['s'] or Decimal('0')
     base_ord += base_ord_extra
 
     factor = _factor_comision(tecnico)
@@ -2672,7 +2661,7 @@ def cuenta_tecnico(request, pk):
 
     # ---- Servicios de ÓRDENES de esta semana ----
     ordenes_sem = OrdenTrabajo.objects.filter(
-        Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)
+        Q(servicios__tecnico_asignado=tecnico)
     ).filter(
         Q(estado__in=['COMPLETADO', 'ENTREGADO']) | Q(facturado=True) | Q(venta__isnull=False)
     ).filter(
@@ -2697,7 +2686,7 @@ def cuenta_tecnico(request, pk):
         if orden.moto_placa:
             vehiculo_str = f"{vehiculo_str} ({orden.moto_placa})" if vehiculo_str else orden.moto_placa
         servicios_tec = [s for s in orden.servicios.all()
-            if (s.tecnico_asignado_id == tecnico.id) or (s.tecnico_asignado_id is None and orden.tecnico_principal_id == tecnico.id)]
+            if s.tecnico_asignado_id == tecnico.id]
 
         if servicios_tec:
             detalle_serv = []
@@ -2720,19 +2709,6 @@ def cuenta_tecnico(request, pk):
                 'valor': val, 'comision': val * factor,
                 'liquidada': orden.comision_liquidada, 'estado_orden': orden.get_estado_display(),
             })
-        elif orden.tecnico_principal_id == tecnico.id and (orden.precio_mano_obra and orden.precio_mano_obra > 0):
-            val = orden.precio_mano_obra
-            nombre_mo = f"Mano de obra - {orden.motivo_ingreso[:50]}" if orden.motivo_ingreso else f"Mano de obra Orden #{orden.numero_orden}"
-            lista_ordenes.append({
-                'tipo': 'ORDEN', 'venta_id': orden.venta_id, 'numero': orden.numero_orden,
-                'factura': orden.venta.numero_factura if orden.venta else None,
-                'fecha': fecha_orden, 'cliente': cliente_str, 'vehiculo': vehiculo_str,
-                'servicio': nombre_mo,
-                'servicios': [{'nombre': nombre_mo, 'valor': val, 'comision': val * factor}], 'n_servicios': 1,
-                'valor': val, 'comision': val * factor,
-                'liquidada': orden.comision_liquidada, 'estado_orden': orden.get_estado_display(),
-            })
-
     # ---- Servicios de POS de esta semana (una fila por factura) ----
     serv_pos = DetalleVenta.objects.filter(
         tecnico=tecnico, es_servicio=True,
@@ -3066,7 +3042,7 @@ def pagar_comision(request, pk):
         # PostgreSQL no permite FOR UPDATE junto con DISTINCT/joins: primero se obtienen
         # los ids y luego se bloquean esas filas por pk.
         ids_ordenes = list(OrdenTrabajo.objects.filter(
-            Q(tecnico_principal=tecnico) | Q(servicios__tecnico_asignado=tecnico)
+            Q(servicios__tecnico_asignado=tecnico)
         ).filter(
             Q(estado__in=['COMPLETADO', 'ENTREGADO']) | Q(facturado=True) | Q(venta__isnull=False)
         ).filter(
@@ -3081,12 +3057,9 @@ def pagar_comision(request, pk):
         base_ordenes = Decimal('0')
         for orden in ordenes_sem:
             servicios_tec = [s for s in orden.servicios.all()
-                if (s.tecnico_asignado_id == tecnico.id) or (s.tecnico_asignado_id is None and orden.tecnico_principal_id == tecnico.id)]
+                if s.tecnico_asignado_id == tecnico.id]
             if servicios_tec:
                 base_ordenes += sum((s.precio_servicio or Decimal('0') for s in servicios_tec), Decimal('0'))
-            elif orden.tecnico_principal_id == tecnico.id and orden.precio_mano_obra:
-                base_ordenes += orden.precio_mano_obra
-
         # Servicios POS de esta semana
         pos_sem = DV.objects.select_for_update().filter(
             tecnico=tecnico, es_servicio=True,

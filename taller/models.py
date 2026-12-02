@@ -183,19 +183,23 @@ class Tecnico(models.Model):
             año = timezone.now().year
         
         # Órdenes del mes
-        ordenes = self.ordenes_asignadas.filter(
+        ordenes = OrdenTrabajo.objects.filter(
+            servicios__tecnico_asignado=self,
             fecha_ingreso__month=mes,
             fecha_ingreso__year=año
-        )
+        ).distinct()
         
         # Estadísticas
         stats = {
             'total_ordenes': ordenes.count(),
             'ordenes_completadas': ordenes.filter(estado='COMPLETADO').count(),
             'ordenes_entregadas': ordenes.filter(estado='ENTREGADO').count(),
-            'total_facturado': ordenes.filter(
-                estado__in=['COMPLETADO', 'ENTREGADO']
-            ).aggregate(total=Sum('precio_total'))['total'] or 0,
+            # mano de obra de los servicios que hizo ESTE técnico (no el total de la orden)
+            'total_facturado': ServicioOrden.objects.filter(
+                tecnico_asignado=self,
+                orden__in=ordenes,
+                orden__estado__in=['COMPLETADO', 'ENTREGADO']
+            ).aggregate(total=Sum('precio_servicio'))['total'] or 0,
             'promedio_evaluacion': 0,
             'total_servicios': 0,
             'comision_estimada': 0
@@ -835,9 +839,8 @@ class ServicioOrden(models.Model):
             else:
                 self.tiempo_estimado = Decimal('0.50') # Valor por defecto para manuales
         
-        # Si no hay técnico asignado y no es un item genérico con técnico vacío intencionalmente, usar el principal
-        if not self.tecnico_asignado and self.tipo_servicio:
-            self.tecnico_asignado = self.orden.tecnico_principal
+        # El técnico de cada servicio se elige explícitamente. Ya NO se asigna en silencio el técnico
+        # responsable de la orden: ese es solo de referencia y no recibe comisión por servicios de otros.
         
         super().save(*args, **kwargs)
         
