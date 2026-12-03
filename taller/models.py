@@ -677,7 +677,13 @@ class OrdenTrabajo(models.Model):
     #   - sobre los servicios que tengan "incluye IVA".
     @property
     def iva_repuestos(self):
-        return ((self.precio_repuestos or Decimal('0')) * Decimal('0.15')).quantize(Decimal('0.01'))
+        # Igual que el POS: solo pagan IVA los repuestos cuyo producto tiene "Incluye IVA".
+        # (Antes se sumaba 15% a todos y la orden mostraba más que lo que cobraba el POS.)
+        base = Decimal('0')
+        for r in self.repuestos_utilizados.select_related('producto'):
+            if r.producto.incluye_iva:
+                base += r.subtotal or Decimal('0')
+        return (base * Decimal('0.15')).quantize(Decimal('0.01'))
 
     @property
     def iva_servicios(self):
