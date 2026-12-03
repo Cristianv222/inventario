@@ -397,6 +397,22 @@ class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
             fila['total'] += srv.precio_servicio or Decimal('0')
         context['tecnicos_intervinieron'] = list(por_tecnico.values())
         context['servicios_sin_tecnico'] = sin_tecnico
+
+        # Solo para mostrar: las líneas iguales (mismo servicio, técnico y precio) se ven como "x4".
+        # En la base cada unidad sigue siendo una línea propia (a cada una se le acredita su comisión).
+        grupos = {}
+        for srv in context['servicios']:
+            clave = (srv.tipo_servicio_id, srv.nombre_servicio_personalizado, srv.tecnico_asignado_id,
+                     srv.precio_servicio, bool(srv.completado), srv.observaciones or '')
+            g = grupos.setdefault(clave, {'servicio': srv, 'cantidad': 0, 'precio': Decimal('0'),
+                                          'iva': Decimal('0'), 'con_iva': Decimal('0'), 'horas': Decimal('0')})
+            g['cantidad'] += 1
+            g['precio'] += srv.precio_servicio or Decimal('0')
+            if srv.con_iva:
+                g['iva'] += srv.iva_valor
+                g['con_iva'] += srv.precio_con_iva
+            g['horas'] += srv.tiempo_estimado or Decimal('0')
+        context['servicios_agrupados'] = list(grupos.values())
         # Selector rápido: qué técnicos ven esta orden en su panel
         context['tecnicos_activos'] = Tecnico.objects.filter(estado='ACTIVO', activo=True).order_by('nombres')
         context['ids_visibles'] = set(orden.tecnicos_apoyo.values_list('pk', flat=True))
@@ -636,9 +652,20 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
         """Obtiene datos completos de servicios existentes para JavaScript"""
         import json
         servicios_data = []
+        grupos = {}
         for servicio_orden in self.object.servicios.all():
+            # Líneas iguales (mismo servicio, técnico y precio) se muestran juntas como "x4";
+            # al guardar se vuelven a separar, una línea por unidad.
+            clave = (servicio_orden.tipo_servicio_id, servicio_orden.nombre_servicio_personalizado,
+                     servicio_orden.tecnico_asignado_id, servicio_orden.precio_servicio,
+                     bool(servicio_orden.aplica_iva))
+            if clave in grupos:
+                grupos[clave]['quantity'] += 1
+                grupos[clave]['servicioOrdenIds'].append(servicio_orden.id)
+                continue
             servicios_data.append({
                 'servicioOrdenId': servicio_orden.id,
+                'servicioOrdenIds': [servicio_orden.id],
                 'id': servicio_orden.tipo_servicio.id,
                 'name': servicio_orden.nombre_servicio_personalizado or servicio_orden.tipo_servicio.nombre,
                 'code': servicio_orden.tipo_servicio.codigo,
@@ -650,6 +677,7 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
                 'quantity': 1,
                 'isExisting': True
             })
+            grupos[clave] = servicios_data[-1]
         
         return json.dumps(servicios_data)
     

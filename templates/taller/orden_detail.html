@@ -268,11 +268,11 @@
                     Servicios ({{ servicios.count }})
                 </h5>
                 {% if servicios %}
-                    {% for servicio in servicios %}
+                    {% for g in servicios_agrupados %}{% with servicio=g.servicio %}
                     <div class="service-item">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
-                                <h6 class="mb-1">{{ servicio.nombre_servicio_personalizado|default:servicio.tipo_servicio.nombre }}</h6>
+                                <h6 class="mb-1">{{ servicio.nombre_servicio_personalizado|default:servicio.tipo_servicio.nombre }}{% if g.cantidad > 1 %} <span class="badge bg-primary ms-1">x{{ g.cantidad }}</span>{% endif %}</h6>
                                 <p class="text-muted mb-1 small">
                                     Técnico: {{ servicio.tecnico_asignado.get_nombre_completo|default:"Por asignar" }}
                                     {% if servicio.completado %}
@@ -284,12 +284,12 @@
                                 {% endif %}
                             </div>
                             <div class="text-end">
-                                <p class="mb-0 fw-bold">${{ servicio.precio_servicio|floatformat:2 }}{% if servicio.con_iva %}<small class="text-muted fw-normal"> + IVA ${{ servicio.iva_valor|floatformat:2 }}</small>{% endif %}</p>{% if servicio.con_iva %}<p class="mb-0 small fw-bold text-primary">Total ${{ servicio.precio_con_iva|floatformat:2 }}</p>{% endif %}
-                                <p class="mb-0 small text-muted">{{ servicio.tiempo_estimado }}h</p>
+                                <p class="mb-0 fw-bold">${{ g.precio|floatformat:2 }}{% if servicio.con_iva %}<small class="text-muted fw-normal"> + IVA ${{ g.iva|floatformat:2 }}</small>{% endif %}</p>{% if g.cantidad > 1 %}<p class="mb-0 small text-muted">{{ g.cantidad }} × ${{ servicio.precio_servicio|floatformat:2 }}</p>{% endif %}{% if servicio.con_iva %}<p class="mb-0 small fw-bold text-primary">Total ${{ g.con_iva|floatformat:2 }}</p>{% endif %}
+                                <p class="mb-0 small text-muted">{{ g.horas }}h</p>
                             </div>
                         </div>
                     </div>
-                    {% endfor %}
+                    {% endwith %}{% endfor %}
                 {% else %}
                     <p class="text-muted">No hay servicios registrados</p>
                 {% endif %}

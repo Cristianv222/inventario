@@ -2197,8 +2197,10 @@ function updateServicioQuantity(index, newQuantity) {
 
 function removeServicio(index) {
     const quitado = serviciosFormset[index];
-    if (quitado && quitado.servicioOrdenId) {
-        serviciosEliminados.push(quitado);
+    if (quitado) {
+        // Un renglón agrupado (x4) representa varias líneas guardadas: se marcan todas para borrar
+        const ids = quitado.servicioOrdenIds || (quitado.servicioOrdenId ? [quitado.servicioOrdenId] : []);
+        ids.forEach(id => serviciosEliminados.push(Object.assign({}, quitado, { servicioOrdenId: id })));
     }
     serviciosFormset.splice(index, 1);
     updateServiciosDisplay();
@@ -2525,19 +2527,19 @@ function syncServiciosFormset() {
     // El servicio no guarda "cantidad": cada unidad es una línea propia (así cada una se acredita
     // al técnico y cobra su precio). x4 cápsulas = 4 líneas.
     const existentes = [];
+    const sobrantes = [];   // líneas guardadas que sobran si se bajó la cantidad
     const nuevos = [];
     serviciosFormset.forEach(i => {
         const q = Math.max(1, parseInt(i.quantity, 10) || 1);
-        if (i.servicioOrdenId) {
-            existentes.push(i);
-            for (let k = 1; k < q; k++) nuevos.push(Object.assign({}, i, { servicioOrdenId: null }));
-        } else {
-            for (let k = 0; k < q; k++) nuevos.push(i);
-        }
+        const ids = i.servicioOrdenIds || (i.servicioOrdenId ? [i.servicioOrdenId] : []);
+        ids.slice(0, q).forEach(id => existentes.push(Object.assign({}, i, { servicioOrdenId: id })));
+        ids.slice(q).forEach(id => sobrantes.push(Object.assign({}, i, { servicioOrdenId: id })));
+        for (let k = ids.length; k < q; k++) nuevos.push(Object.assign({}, i, { servicioOrdenId: null }));
     });
     const filas = []
         .concat(existentes.map(i => ({ item: i, borrar: false })))
         .concat(serviciosEliminados.map(i => ({ item: i, borrar: true })))
+        .concat(sobrantes.map(i => ({ item: i, borrar: true })))
         .concat(nuevos.map(i => ({ item: i, borrar: false })));
 
     totalForms.value = filas.length;
