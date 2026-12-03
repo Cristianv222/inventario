@@ -2009,10 +2009,18 @@ function selectServiceFromModal(serviceId) {
         return;
     }
     
-    const servicesModal = bootstrap.Modal.getInstance(document.getElementById('servicesModal'));
-    if (servicesModal) servicesModal.hide();
-    
-    selectTechnicianForService(service);
+    const servicesEl = document.getElementById('servicesModal');
+    const servicesModal = bootstrap.Modal.getInstance(servicesEl);
+    if (servicesModal && servicesEl.classList.contains('show')) {
+        // Bootstrap ignora un show() mientras otro modal se está cerrando: se espera a que termine
+        let abierto = false;
+        const abrir = () => { if (abierto) return; abierto = true; selectTechnicianForService(service); };
+        servicesEl.addEventListener('hidden.bs.modal', abrir, { once: true });
+        servicesModal.hide();
+        setTimeout(abrir, 700);
+    } else {
+        selectTechnicianForService(service);
+    }
 }
 
 function selectTechnicianForService(service) {
@@ -2022,7 +2030,15 @@ function selectTechnicianForService(service) {
     const responsableSel = document.querySelector('[name="tecnico_principal"]');
     const responsableId = responsableSel ? String(responsableSel.value) : '';
     const technicianList = document.getElementById('technicianList');
-    technicianList.innerHTML = `
+    if (!technicians.length) {
+        technicianList.innerHTML = '<p class="text-muted mb-0">Cargando técnicos…</p>';
+        fetch(CONFIG.urls.tecnicos).then(r => r.json()).then(d => {
+            technicians = (d && d.tecnicos) || [];
+            if (technicians.length && selectedService) selectTechnicianForService(selectedService);
+            else if (!technicians.length) technicianList.innerHTML = '<p class="text-danger mb-0">No hay técnicos activos. Crea uno en Admin → Técnicos.</p>';
+        }).catch(() => { technicianList.innerHTML = '<p class="text-danger mb-0">No se pudo cargar la lista de técnicos. Recarga la página.</p>'; });
+    }
+    technicianList.innerHTML = technicians.length ? `
         ${technicians.map(tech => `
             <div class="modal-item" onclick="assignTechnician(${tech.id})">
                 <div class="item-header">
@@ -2033,10 +2049,10 @@ function selectTechnicianForService(service) {
                 </div>
             </div>
         `).join('')}
-    `;
+    ` : technicianList.innerHTML;
     
-    const modal = new bootstrap.Modal(document.getElementById('technicianModal'));
-    modal.show();
+    const techEl = document.getElementById('technicianModal');
+    bootstrap.Modal.getOrCreateInstance(techEl).show();
 }
 
 function assignTechnician(technicianId) {
@@ -2503,8 +2519,19 @@ function syncServiciosFormset() {
 
     // Django exige que las filas que ya existían (INITIAL_FORMS) vayan primero y lleven su id:
     // primero las mantenidas, luego las quitadas (DELETE), al final las nuevas.
-    const existentes = serviciosFormset.filter(i => i.servicioOrdenId);
-    const nuevos = serviciosFormset.filter(i => !i.servicioOrdenId);
+    // El servicio no guarda "cantidad": cada unidad es una línea propia (así cada una se acredita
+    // al técnico y cobra su precio). x4 cápsulas = 4 líneas.
+    const existentes = [];
+    const nuevos = [];
+    serviciosFormset.forEach(i => {
+        const q = Math.max(1, parseInt(i.quantity, 10) || 1);
+        if (i.servicioOrdenId) {
+            existentes.push(i);
+            for (let k = 1; k < q; k++) nuevos.push(Object.assign({}, i, { servicioOrdenId: null }));
+        } else {
+            for (let k = 0; k < q; k++) nuevos.push(i);
+        }
+    });
     const filas = []
         .concat(existentes.map(i => ({ item: i, borrar: false })))
         .concat(serviciosEliminados.map(i => ({ item: i, borrar: true })))
