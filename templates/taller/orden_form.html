@@ -2307,7 +2307,8 @@ function addProductToFormset(product) {
             stock: product.stock,
             quantity: 1,
             isExisting: false,
-            es_editable: product.es_editable === true || product.es_editable === 1 || product.es_editable === "true"
+            es_editable: product.es_editable === true || product.es_editable === 1 || product.es_editable === "true",
+            incluye_iva: product.incluye_iva !== false
         });
     }
     
@@ -2426,9 +2427,11 @@ function calculateTotals() {
     // Total repuestos (SIN IVA)
     let totalRepuestos = repuestosFormset.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     
-    // IVA: repuestos (siempre) + servicios marcados "incluye IVA" (15%)
+    // IVA (15%), con las MISMAS reglas del POS: solo los repuestos cuyo producto tiene
+    // "Incluye IVA" y los servicios marcados "incluye IVA".
     const baseServiciosIva = serviciosFormset.reduce((sum, item) => sum + (item.incluye_iva ? item.price * item.quantity : 0), 0);
-    const iva = (totalRepuestos + baseServiciosIva) * IVA_RATE;
+    const baseRepuestosIva = repuestosFormset.reduce((sum, item) => sum + (item.incluye_iva !== false ? item.price * item.quantity : 0), 0);
+    const iva = (baseRepuestosIva + baseServiciosIva) * IVA_RATE;
     
     // Total general
     const total = totalServicios + totalRepuestos + iva;

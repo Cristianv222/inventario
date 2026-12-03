@@ -970,6 +970,7 @@ def api_productos(request):
                 'marca': producto.marca.nombre if producto.marca else None,
                 'activo': producto.activo,
                 'es_editable': producto.es_editable,
+                'incluye_iva': bool(producto.incluye_iva),
                 'descripcion': producto.descripcion or ''
             })
         

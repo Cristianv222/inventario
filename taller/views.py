@@ -706,7 +706,8 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
                 'quantity': float(repuesto_orden.cantidad),
                 'stock': float(repuesto_orden.producto.stock_actual),
                 'isExisting': True,
-                'es_editable': repuesto_orden.producto.es_editable
+                'es_editable': repuesto_orden.producto.es_editable,
+                'incluye_iva': bool(repuesto_orden.producto.incluye_iva)
             })
         
         return json.dumps(repuestos_data)
