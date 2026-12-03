@@ -416,12 +416,24 @@
                 </h5>
                 <div class="price-summary">
                     <div class="price-row">
-                        <span>Mano de Obra:</span>
-                        <span>${{ orden.mano_obra_con_iva|floatformat:2 }}</span>
+                        <span>Subtotal servicios:</span>
+                        <span>${{ orden.precio_mano_obra|floatformat:2 }}</span>
                     </div>
                     <div class="price-row">
-                        <span>Repuestos:</span>
-                        <span>${{ orden.repuestos_con_iva|floatformat:2 }}</span>
+                        <span>Subtotal repuestos:</span>
+                        <span>${{ orden.base_repuestos|floatformat:2 }}</span>
+                    </div>
+                    <div class="price-row">
+                        <span>Subtotal (sin IVA):</span>
+                        <span>${{ orden.subtotal_sin_iva|floatformat:2 }}</span>
+                    </div>
+                    <div class="price-row">
+                        <span>IVA repuestos (15%):</span>
+                        <span>${{ orden.iva_repuestos|floatformat:2 }}</span>
+                    </div>
+                    <div class="price-row">
+                        <span>IVA servicios (15%):</span>
+                        <span>${{ orden.iva_servicios|floatformat:2 }}</span>
                     </div>
                     <div class="price-row price-total">
                         <span>Total:</span>

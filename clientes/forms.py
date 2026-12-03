@@ -112,16 +112,13 @@ class ClienteForm(forms.ModelForm):
         if not identificacion:
             raise ValidationError('La identificación es requerida')
         
-        # Validaciones específicas por tipo
-        if tipo_identificacion == 'CEDULA':
-            if not self._validar_cedula(identificacion):
-                raise ValidationError('Número de cédula inválido')
-        elif tipo_identificacion == 'RUC':
-            if not self._validar_ruc(identificacion):
-                raise ValidationError('Número de RUC inválido')
-        elif tipo_identificacion == 'PASAPORTE':
-            if len(identificacion) < 6:
-                raise ValidationError('El pasaporte debe tener al menos 6 caracteres')
+        # Formato obligatorio; el dígito verificador no bloquea (ver clientes/validadores.py)
+        from .validadores import evaluar
+        evaluacion = evaluar(tipo_identificacion, identificacion)
+        if not evaluacion['valido']:
+            raise ValidationError(evaluacion['mensaje'])
+        if evaluacion['tipo'] != tipo_identificacion and 'tipo_identificacion' in self.cleaned_data:
+            self.cleaned_data['tipo_identificacion'] = evaluacion['tipo']
         
         # Verificar unicidad (excepto para el mismo cliente en edición)
         queryset = Cliente.objects.filter(identificacion=identificacion)

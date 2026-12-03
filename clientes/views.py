@@ -884,21 +884,13 @@ def api_crear_cliente_rapido(request):
                 'mensaje': 'Ya existe un cliente con esta identificación'
             })
         
-        # Validar cédula ecuatoriana si es tipo CEDULA
-        if tipo_identificacion == 'CEDULA':
-            if not _validar_cedula_ecuatoriana(identificacion):
-                return JsonResponse({
-                    'success': False,
-                    'mensaje': 'Número de cédula inválido'
-                })
-        
-        # Validar RUC si es tipo RUC
-        if tipo_identificacion == 'RUC':
-            if not _validar_ruc_ecuatoriano(identificacion):
-                return JsonResponse({
-                    'success': False,
-                    'mensaje': 'Número de RUC inválido'
-                })
+        # Formato obligatorio; el dígito verificador solo genera una advertencia (ver validadores.py).
+        # El tipo se corrige solo por la longitud (13 dígitos = RUC, 10 = cédula).
+        from .validadores import evaluar
+        evaluacion = evaluar(tipo_identificacion, identificacion)
+        if not evaluacion['valido']:
+            return JsonResponse({'success': False, 'mensaje': evaluacion['mensaje']})
+        tipo_identificacion = evaluacion['tipo']
         
         # Crear el cliente
         cliente = Cliente.objects.create(
@@ -923,6 +915,7 @@ def api_crear_cliente_rapido(request):
         
         return JsonResponse({
             'success': True,
+            'advertencia': evaluacion['mensaje'] if evaluacion['advertencia'] else '',
             'mensaje': 'Cliente creado exitosamente',
             'cliente': {
                 'id': cliente.id,
@@ -1033,22 +1026,16 @@ def api_validar_identificacion(request):
         valido = False
         mensaje = ''
         
-        if tipo == 'CEDULA':
-            valido = _validar_cedula_ecuatoriana(identificacion)
-            mensaje = 'Cédula válida' if valido else 'Cédula inválida'
-        elif tipo == 'RUC':
-            valido = _validar_ruc_ecuatoriano(identificacion)
-            mensaje = 'RUC válido' if valido else 'RUC inválido'
-        elif tipo == 'PASAPORTE':
-            valido = len(identificacion) >= 6
-            mensaje = 'Pasaporte válido' if valido else 'Pasaporte debe tener al menos 6 caracteres'
-        else:
-            valido = True
-            mensaje = 'Identificación aceptada'
-        
+        from .validadores import evaluar
+        ev = evaluar(tipo, identificacion)
+        valido = ev['valido']
+        mensaje = ev['mensaje']
+
         return JsonResponse({
             'success': True,
             'valido': valido,
+            'advertencia': ev['advertencia'],
+            'tipo_sugerido': ev['tipo'],
             'existe': False,
             'mensaje': mensaje
         })

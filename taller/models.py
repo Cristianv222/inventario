@@ -671,19 +671,28 @@ class OrdenTrabajo(models.Model):
         servicios_completados = self.servicios.filter(completado=True).count()
         return int((servicios_completados / total_servicios) * 100)
 
-    # --- Valores con IVA (15%). Lo guardado en BD (precio_total) es SIEMPRE sin IVA:
-    # las comisiones y reportes se calculan sobre eso. El IVA se agrega:
-    #   - sobre los repuestos (siempre) y
-    #   - sobre los servicios que tengan "incluye IVA".
-    @property
-    def iva_repuestos(self):
-        # Igual que el POS: solo pagan IVA los repuestos cuyo producto tiene "Incluye IVA".
-        # (Antes se sumaba 15% a todos y la orden mostraba más que lo que cobraba el POS.)
-        base = Decimal('0')
+    # --- IVA (15%) de la orden, con las MISMAS reglas del POS:
+    #   - REPUESTOS: el precio del producto ya es FINAL (trae el IVA adentro si el producto tiene
+    #     "Incluye IVA"). El IVA no se suma: solo se separa para mostrarlo, igual que el POS.
+    #   - SERVICIOS: el precio es la base; si el servicio tiene "incluye IVA" se SUMA 15% encima.
+    # Lo guardado (precio_mano_obra, precio_repuestos, precio_total) son los precios tal cual se ingresan.
+    def _repuestos_con_iva_incluido(self):
+        total = Decimal('0')
         for r in self.repuestos_utilizados.select_related('producto'):
             if r.producto.incluye_iva:
-                base += r.subtotal or Decimal('0')
-        return (base * Decimal('0.15')).quantize(Decimal('0.01'))
+                total += r.subtotal or Decimal('0')
+        return total
+
+    @property
+    def iva_repuestos(self):
+        """IVA que YA viene incluido en el precio de los repuestos (solo para mostrar)."""
+        final = self._repuestos_con_iva_incluido()
+        return (final - final / Decimal('1.15')).quantize(Decimal('0.01'))
+
+    @property
+    def base_repuestos(self):
+        """Repuestos sin el IVA incluido (el 'Subtotal productos' del POS)."""
+        return ((self.precio_repuestos or Decimal('0')) - self.iva_repuestos).quantize(Decimal('0.01'))
 
     @property
     def iva_servicios(self):
@@ -696,7 +705,12 @@ class OrdenTrabajo(models.Model):
 
     @property
     def repuestos_con_iva(self):
-        return ((self.precio_repuestos or Decimal('0')) + self.iva_repuestos).quantize(Decimal('0.01'))
+        # El precio de los repuestos ya es final: no se le suma nada.
+        return (self.precio_repuestos or Decimal('0')).quantize(Decimal('0.01'))
+
+    @property
+    def subtotal_sin_iva(self):
+        return ((self.precio_mano_obra or Decimal('0')) + self.base_repuestos).quantize(Decimal('0.01'))
 
     @property
     def total_con_iva(self):
@@ -710,10 +724,10 @@ class OrdenTrabajo(models.Model):
         return self.precio_mano_obra
 
     def get_subtotal_repuestos(self):
-        return self.precio_repuestos
+        return self.base_repuestos          # sin el IVA incluido
 
     def get_subtotal(self):
-        return self.precio_total
+        return self.subtotal_sin_iva        # sin IVA: subtotal + IVA = total
 
     def get_porcentaje_iva(self):
         return Decimal('15.00') if self.get_valor_iva() > 0 else Decimal('0.00')

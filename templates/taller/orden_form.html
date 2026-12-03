@@ -1437,7 +1437,7 @@ function handleCreateCustomer(event) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            showToast('✅ Cliente creado exitosamente', 'success');
+            showToast(data.advertencia ? ('Cliente creado. Ojo: ' + data.advertencia) : '✅ Cliente creado exitosamente', data.advertencia ? 'warning' : 'success');
 
             const createModal = bootstrap.Modal.getInstance(document.getElementById('createCustomerModal'));
             if (createModal) {
@@ -1479,7 +1479,11 @@ function validateIdentification() {
     const validationMessage = document.getElementById('identificationValidation');
     const value = idInput.value.trim();
     
-    const tipo = document.getElementById('newCustomerTipoId').value;
+    const tipoSel = document.getElementById('newCustomerTipoId');
+    // 13 dígitos = RUC, 10 = cédula: se corrige el tipo solo
+    if (/^\d{13}$/.test(value) && tipoSel.value === 'CEDULA') tipoSel.value = 'RUC';
+    if (/^\d{10}$/.test(value) && tipoSel.value === 'RUC') tipoSel.value = 'CEDULA';
+    const tipo = tipoSel.value;
     let msg = '';
     if (value.length > 0) {
         if (tipo === 'CEDULA' && !/^\d{10}$/.test(value)) msg = 'La cédula tiene 10 dígitos';
@@ -2427,18 +2431,22 @@ function calculateTotals() {
     // Total repuestos (SIN IVA)
     let totalRepuestos = repuestosFormset.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     
-    // IVA (15%), con las MISMAS reglas del POS: solo los repuestos cuyo producto tiene
-    // "Incluye IVA" y los servicios marcados "incluye IVA".
+    // MISMAS reglas del POS:
+    //  - Repuestos: el precio ya es FINAL (con el IVA adentro si el producto "Incluye IVA"); no se suma nada.
+    //  - Servicios: el precio es la base; los marcados "incluye IVA" suman 15% encima.
+    const finalConIva = repuestosFormset.reduce((sum, item) => sum + (item.incluye_iva !== false ? item.price * item.quantity : 0), 0);
+    const ivaRepuestos = finalConIva - finalConIva / (1 + IVA_RATE);          // solo para mostrar
+    const baseRepuestos = totalRepuestos - ivaRepuestos;                       // "Subtotal productos" del POS
     const baseServiciosIva = serviciosFormset.reduce((sum, item) => sum + (item.incluye_iva ? item.price * item.quantity : 0), 0);
-    const baseRepuestosIva = repuestosFormset.reduce((sum, item) => sum + (item.incluye_iva !== false ? item.price * item.quantity : 0), 0);
-    const iva = (baseRepuestosIva + baseServiciosIva) * IVA_RATE;
+    const ivaServicios = baseServiciosIva * IVA_RATE;
+    const iva = ivaRepuestos + ivaServicios;
     
-    // Total general
-    const total = totalServicios + totalRepuestos + iva;
+    // Total general = servicios + IVA de servicios + repuestos (ya con su IVA)
+    const total = totalServicios + ivaServicios + totalRepuestos;
     
     // Actualizar UI
     document.getElementById('totalServicios').textContent = `$${totalServicios.toFixed(2)}`;
-    document.getElementById('totalRepuestos').textContent = `$${totalRepuestos.toFixed(2)}`;
+    document.getElementById('totalRepuestos').textContent = `$${baseRepuestos.toFixed(2)}`;
     document.getElementById('totalIva').textContent = `$${iva.toFixed(2)}`;
     document.getElementById('totalGeneral').textContent = `$${total.toFixed(2)}`;
     
