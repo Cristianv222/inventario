@@ -1324,14 +1324,25 @@ def api_procesar_venta_pos_mejorado(request):
                         f'Stock insuficiente para {producto.nombre}. Disponible: {producto.stock_actual}, '
                         f'la orden necesita {cant}'
                     )
-                sub = ((ro.precio_unitario or Decimal('0')) * cant).quantize(D2)
-                iva = (sub * Decimal('0.15')).quantize(D2) if producto.incluye_iva else Decimal('0.00')
+                # El precio del repuesto es FINAL (igual que al vender el producto suelto en el POS):
+                # con "Incluye IVA" el 15% ya viene adentro, se separa (no se suma encima).
+                # Igual que el POS normal: se guarda el precio UNITARIO SIN IVA; DetalleVenta.save()
+                # calcula subtotal, IVA y total a partir de ahí.
+                bruto = ((ro.precio_unitario or Decimal('0')) * cant).quantize(D2)
+                if producto.incluye_iva:
+                    precio_neto = (ro.precio_unitario or Decimal('0')) / Decimal('1.15')
+                    sub = (bruto / Decimal('1.15')).quantize(D2)
+                    iva = bruto - sub
+                else:
+                    precio_neto = ro.precio_unitario
+                    sub = bruto
+                    iva = Decimal('0.00')
                 DetalleVenta.objects.create(
                     venta=venta,
                     producto=producto,
                     nombre_personalizado=(ro.nombre_personalizado if getattr(producto, 'es_editable', False) else None),
                     cantidad=cant,
-                    precio_unitario=ro.precio_unitario,
+                    precio_unitario=precio_neto,
                     subtotal=sub,
                     iva_porcentaje=Decimal('15.00') if iva > 0 else Decimal('0.00'),
                     iva=iva,
