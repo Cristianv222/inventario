@@ -160,6 +160,17 @@ class TipoServicioForm(forms.ModelForm):
             'requiere_repuestos': 'Marcar si el servicio normalmente requiere repuestos',
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Obligatorio en el formulario (la base sigue admitiendo null por los servicios antiguos)
+        self.fields['tiempo_estimado_horas'].required = True
+
+    def clean_tiempo_estimado_horas(self):
+        horas = self.cleaned_data.get('tiempo_estimado_horas')
+        if horas is None or horas <= 0:
+            raise forms.ValidationError('Indica el tiempo estimado en horas (mayor a 0).')
+        return horas
+
 
 class OrdenTrabajoForm(forms.ModelForm):
     """Formulario para órdenes de trabajo"""

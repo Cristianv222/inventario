@@ -854,10 +854,9 @@ class ServicioOrden(models.Model):
                 self.precio_servicio = Decimal('0.00')
         
         if not self.tiempo_estimado:
-            if self.tipo_servicio:
-                self.tiempo_estimado = self.tipo_servicio.tiempo_estimado_horas
-            else:
-                self.tiempo_estimado = Decimal('0.50') # Valor por defecto para manuales
+            horas = self.tipo_servicio.tiempo_estimado_horas if self.tipo_servicio else None
+            # Si el servicio no tiene tiempo definido, usar 0.50 h (la columna no admite null)
+            self.tiempo_estimado = horas if horas else Decimal('0.50')
         
         # El técnico de cada servicio se elige explícitamente. Ya NO se asigna en silencio el técnico
         # responsable de la orden: ese es solo de referencia y no recibe comisión por servicios de otros.

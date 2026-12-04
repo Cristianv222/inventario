@@ -200,3 +200,23 @@ class OrdenTrabajoFormTest(TestCase):
         data = response.json()
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]['nombres'], 'Juan')
+
+class ServicioSinTiempoTest(TestCase):
+    """Un servicio del catálogo sin tiempo estimado no debe romper el guardado de una orden."""
+
+    def test_servicio_sin_tiempo_usa_valor_por_defecto(self):
+        from decimal import Decimal
+        from .models import ServicioOrden
+        cat = CategoriaServicio.objects.create(nombre='Cat', codigo='CAT')
+        tipo = TipoServicio.objects.create(
+            categoria=cat, nombre='Sin tiempo', codigo='SIN-T', precio=Decimal('20.00'),
+            tiempo_estimado_horas=None,
+        )
+        cliente = Cliente.objects.create(identificacion='1234567890', nombres='A', apellidos='B')
+        user = User.objects.create_user(username='u', password='p')
+        orden = OrdenTrabajo.objects.create(
+            cliente=cliente, moto_marca='X', moto_modelo='Y', moto_placa='AAA111',
+            motivo_ingreso='t', usuario_creacion=user,
+        )
+        srv = ServicioOrden.objects.create(orden=orden, tipo_servicio=tipo, precio_servicio=Decimal('20.00'))
+        self.assertEqual(srv.tiempo_estimado, Decimal('0.50'))

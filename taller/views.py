@@ -10,7 +10,8 @@ from django.utils import timezone
 from django.core.paginator import Paginator
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_exempt
-from django.db import transaction
+import logging
+from django.db import transaction, DatabaseError
 from usuarios.decorators import admin_requerido
 from datetime import datetime, timedelta
 import json
@@ -512,24 +513,31 @@ class OrdenTrabajoCreateView(LoginRequiredMixin, CreateView):
             print("✓ TODOS LOS FORMSETS VÁLIDOS - Guardando orden...")
             # Asignar usuario de creación
             form.instance.usuario_creacion = self.request.user
-            # Guardar la orden primero
-            self.object = form.save()
-            
-            # Luego guardar los formsets
-            servicios_formset.instance = self.object
-            servicios_formset.save()
-            
-            repuestos_formset.instance = self.object
-            repuestos_formset.save()
-            
-            # Crear seguimiento inicial
-            SeguimientoOrden.objects.create(
-                orden=self.object,
-                usuario=self.request.user,
-                estado_nuevo='PENDIENTE',
-                observaciones='Orden creada'
-            )
-            
+            try:
+                # Punto de guardado: si algo falla en la base, se deshace TODO y no queda media orden
+                with transaction.atomic():
+                    self.object = form.save()
+                    servicios_formset.instance = self.object
+                    servicios_formset.save()
+                    repuestos_formset.instance = self.object
+                    repuestos_formset.save()
+                    SeguimientoOrden.objects.create(
+                        orden=self.object,
+                        usuario=self.request.user,
+                        estado_nuevo='PENDIENTE',
+                        observaciones='Orden creada'
+                    )
+            except DatabaseError:
+                logging.getLogger(__name__).exception('No se pudo guardar la orden de trabajo')
+                self.object = None
+                form.instance.pk = None
+                messages.error(
+                    self.request,
+                    'No se pudo guardar la orden por un problema con los datos de un servicio o repuesto. '
+                    'No se guardó nada: revisa los servicios agregados e inténtalo de nuevo.'
+                )
+                return self.form_invalid(form)
+
             print(f"✓ Orden creada exitosamente: #{self.object.numero_orden}")
             print("=" * 50)
             
@@ -751,19 +759,29 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
         
         if servicios_formset.is_valid() and repuestos_formset.is_valid():
             estado_anterior = OrdenTrabajo.objects.get(pk=self.object.pk).estado
-            self.object = form.save()
-            servicios_formset.save()
-            repuestos_formset.save()
-            
-            # Si cambió el estado, crear seguimiento
-            if estado_anterior != self.object.estado:
-                SeguimientoOrden.objects.create(
-                    orden=self.object,
-                    usuario=self.request.user,
-                    estado_anterior=estado_anterior,
-                    estado_nuevo=self.object.estado,
-                    observaciones=f'Estado cambiado de {estado_anterior} a {self.object.estado}'
+            try:
+                with transaction.atomic():
+                    self.object = form.save()
+                    servicios_formset.save()
+                    repuestos_formset.save()
+
+                    # Si cambió el estado, crear seguimiento
+                    if estado_anterior != self.object.estado:
+                        SeguimientoOrden.objects.create(
+                            orden=self.object,
+                            usuario=self.request.user,
+                            estado_anterior=estado_anterior,
+                            estado_nuevo=self.object.estado,
+                            observaciones=f'Estado cambiado de {estado_anterior} a {self.object.estado}'
+                        )
+            except DatabaseError:
+                logging.getLogger(__name__).exception('No se pudo actualizar la orden de trabajo')
+                messages.error(
+                    self.request,
+                    'No se pudo guardar los cambios por un problema con los datos de un servicio o repuesto. '
+                    'No se guardó nada: revisa los servicios agregados e inténtalo de nuevo.'
                 )
+                return self.form_invalid(form)
             
             messages.success(
                 self.request,
