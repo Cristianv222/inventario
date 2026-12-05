@@ -305,7 +305,8 @@ def reporte_ventas_completo(request):
     ).order_by('-total')[:10]
 
     # ── Vendedores (usuarios que hicieron ventas) ─────────────────
-    ventas_por_usuario = ventas_pos.values(
+    # Quién facturó: incluye lo cobrado por órdenes de taller (el total de arriba las cuenta como taller)
+    ventas_por_usuario = _ventas_cobradas(fecha_inicio, fecha_fin).values(
         'usuario__nombre', 'usuario__apellido'
     ).annotate(
         total=Sum('total'), cantidad=Count('id')
@@ -657,7 +658,8 @@ def reporte_vendedores(request):
     else:
         fecha_inicio, fecha_fin = _rango_periodo(periodo, hoy)
 
-    ventas = _ventas_pos(fecha_inicio, fecha_fin)
+    # Vendedores: TODAS las facturas que cobró cada usuario, incluidas las de órdenes de taller
+    ventas = _ventas_cobradas(fecha_inicio, fecha_fin)
 
     # Agrupar por usuario
     por_usuario = ventas.values(
