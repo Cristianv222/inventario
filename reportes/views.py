@@ -57,11 +57,21 @@ def _rango_periodo(tipo, fecha_ref=None):
     return hoy, hoy
 
 
-def _ventas_pos(fecha_inicio, fecha_fin):
+def _ventas_cobradas(fecha_inicio, fecha_fin):
+    """TODAS las ventas cobradas (incluye las de órdenes de taller). Solo para el dinero por método de pago."""
     return Venta.objects.filter(
         fecha_hora__date__range=[fecha_inicio, fecha_fin],
         estado='COMPLETADA'
     )
+
+
+def _ventas_pos(fecha_inicio, fecha_fin):
+    """Ventas del POS SIN las que vienen de una orden de taller.
+
+    Una orden cobrada en el POS genera una Venta, pero en los reportes cuenta como TALLER
+    (se suma en _ordenes_taller). Si también se contara aquí, el mismo dinero saldría dos veces.
+    """
+    return _ventas_cobradas(fecha_inicio, fecha_fin).filter(orden_trabajo__isnull=True)
 
 
 def _pedidos_online(fecha_inicio, fecha_fin):
@@ -93,6 +103,7 @@ def dashboard_reportes(request):
 
     # ── Hoy ───────────────────────────────────────────────────────
     ventas_pos_hoy = _ventas_pos(hoy, hoy)
+    cobradas_hoy = _ventas_cobradas(hoy, hoy)
     total_pos_hoy = ventas_pos_hoy.aggregate(t=Sum('total'))['t'] or Decimal('0')
 
     total_online_hoy = Decimal('0')
@@ -119,9 +130,9 @@ def dashboard_reportes(request):
         'total_ingresos': total_pos_hoy + total_online_hoy + total_taller_hoy,
         'total_gastos': total_gastos_hoy,
         'cantidad_ventas': ventas_pos_hoy.count(),
-        'efectivo': ventas_pos_hoy.filter(tipo_pago='EFECTIVO').aggregate(t=Sum('total'))['t'] or Decimal('0'),
-        'tarjeta': ventas_pos_hoy.filter(tipo_pago='TARJETA').aggregate(t=Sum('total'))['t'] or Decimal('0'),
-        'transferencia': ventas_pos_hoy.filter(tipo_pago='TRANSFERENCIA').aggregate(t=Sum('total'))['t'] or Decimal('0'),
+        'efectivo': cobradas_hoy.filter(tipo_pago='EFECTIVO').aggregate(t=Sum('total'))['t'] or Decimal('0'),
+        'tarjeta': cobradas_hoy.filter(tipo_pago='TARJETA').aggregate(t=Sum('total'))['t'] or Decimal('0'),
+        'transferencia': cobradas_hoy.filter(tipo_pago='TRANSFERENCIA').aggregate(t=Sum('total'))['t'] or Decimal('0'),
     }
 
     # ── Semana ────────────────────────────────────────────────────
@@ -222,12 +233,14 @@ def reporte_ventas_completo(request):
     detalles_productos = DetalleVenta.objects.filter(
         venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
         venta__estado='COMPLETADA',
+        venta__orden_trabajo__isnull=True,
         es_servicio=False
     ).aggregate(total=Sum('subtotal'))['total'] or Decimal('0')
 
     detalles_servicios = DetalleVenta.objects.filter(
         venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
         venta__estado='COMPLETADA',
+        venta__orden_trabajo__isnull=True,
         es_servicio=True
     ).aggregate(total=Sum('subtotal'))['total'] or Decimal('0')
 
@@ -450,6 +463,7 @@ def reporte_tecnicos(request):
             tecnico=tec,
             es_servicio=True,
             venta__estado='COMPLETADA',
+            venta__orden_trabajo__isnull=True,
             venta__fecha_hora__date__range=[fecha_inicio, fecha_fin]
         )
 
@@ -506,6 +520,7 @@ def reporte_tecnicos(request):
                 tecnico=tec_sel,
                 es_servicio=True,
                 venta__estado='COMPLETADA',
+                venta__orden_trabajo__isnull=True,
                 venta__fecha_hora__date__range=[fecha_inicio, fecha_fin]
             ).values(
                 'tipo_servicio__nombre',
@@ -521,6 +536,7 @@ def reporte_tecnicos(request):
                 detalleventa__tecnico=tec_sel,
                 detalleventa__es_servicio=True,
                 estado='COMPLETADA',
+                orden_trabajo__isnull=True,
                 fecha_hora__date__range=[fecha_inicio, fecha_fin]
             ).distinct().select_related('cliente').order_by('-fecha_hora')
 
@@ -681,6 +697,7 @@ def caja_diaria(request):
 
     # Ventas del día
     ventas_dia = _ventas_pos(fecha, fecha).select_related('cliente', 'usuario')
+    cobradas_dia = _ventas_cobradas(fecha, fecha)
 
     # Pedidos online del día
     pedidos_dia = []
@@ -714,7 +731,7 @@ def caja_diaria(request):
     ]
 
     # Métodos de pago
-    metodos_pago = ventas_dia.values('tipo_pago').annotate(
+    metodos_pago = cobradas_dia.values('tipo_pago').annotate(
         total=Sum('total'), cantidad=Count('id')
     ).order_by('-total')
 
@@ -1200,9 +1217,7 @@ def api_dashboard_data(request):
     ventas_7_dias = []
     for i in range(6, -1, -1):
         fecha = hoy - timedelta(days=i)
-        total = Venta.objects.filter(
-            fecha_hora__date=fecha, estado='COMPLETADA'
-        ).aggregate(t=Sum('total'))['t'] or Decimal('0')
+        total = _ventas_pos(fecha, fecha).aggregate(t=Sum('total'))['t'] or Decimal('0')
         ventas_7_dias.append({'fecha': fecha.strftime('%d/%m'), 'total': float(total)})
 
     inicio_mes, fin_mes = _rango_periodo('mes', hoy)

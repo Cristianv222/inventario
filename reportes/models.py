@@ -253,10 +253,13 @@ class CierreDiario(models.Model):
         from taller.models import OrdenTrabajo
 
         # ── Ventas POS ────────────────────────────────────────────
-        ventas_pos = Venta.objects.filter(
+        ventas_cobradas = Venta.objects.filter(
             fecha_hora__date=self.fecha,
             estado='COMPLETADA'
         )
+        # Las ventas que vienen de una orden de taller cuentan como TALLER (más abajo),
+        # no como POS: si no, el mismo dinero se sumaría dos veces.
+        ventas_pos = ventas_cobradas.filter(orden_trabajo__isnull=True)
         self.cantidad_ventas = ventas_pos.count()
 
         # Total real cobrado = Venta.total (subtotal + iva - descuento)
@@ -267,6 +270,7 @@ class CierreDiario(models.Model):
         detalles_productos = DetalleVenta.objects.filter(
             venta__fecha_hora__date=self.fecha,
             venta__estado='COMPLETADA',
+            venta__orden_trabajo__isnull=True,
             es_servicio=False
         ).aggregate(
             total=Sum(F('subtotal') + F('iva') - F('descuento'), output_field=models.DecimalField())
@@ -275,6 +279,7 @@ class CierreDiario(models.Model):
         detalles_servicios = DetalleVenta.objects.filter(
             venta__fecha_hora__date=self.fecha,
             venta__estado='COMPLETADA',
+            venta__orden_trabajo__isnull=True,
             es_servicio=True
         ).aggregate(
             total=Sum(F('subtotal') - F('descuento'), output_field=models.DecimalField())
@@ -286,13 +291,13 @@ class CierreDiario(models.Model):
             total=Sum('iva'))['total'] or Decimal('0.00')
 
         # Métodos de pago POS
-        self.efectivo_ventas = ventas_pos.filter(tipo_pago='EFECTIVO').aggregate(
+        self.efectivo_ventas = ventas_cobradas.filter(tipo_pago='EFECTIVO').aggregate(
             total=Sum('total'))['total'] or Decimal('0.00')
-        self.tarjeta_ventas = ventas_pos.filter(tipo_pago='TARJETA').aggregate(
+        self.tarjeta_ventas = ventas_cobradas.filter(tipo_pago='TARJETA').aggregate(
             total=Sum('total'))['total'] or Decimal('0.00')
-        self.transferencia_ventas = ventas_pos.filter(tipo_pago='TRANSFERENCIA').aggregate(
+        self.transferencia_ventas = ventas_cobradas.filter(tipo_pago='TRANSFERENCIA').aggregate(
             total=Sum('total'))['total'] or Decimal('0.00')
-        self.credito_ventas = ventas_pos.filter(tipo_pago='CREDITO').aggregate(
+        self.credito_ventas = ventas_cobradas.filter(tipo_pago='CREDITO').aggregate(
             total=Sum('total'))['total'] or Decimal('0.00')
 
         # ── Pedidos Online entregados ese día ─────────────────────
