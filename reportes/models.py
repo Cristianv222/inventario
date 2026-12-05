@@ -259,7 +259,7 @@ class CierreDiario(models.Model):
         )
         # Las ventas que vienen de una orden de taller cuentan como TALLER (más abajo),
         # no como POS: si no, el mismo dinero se sumaría dos veces.
-        ventas_pos = ventas_cobradas.filter(orden_trabajo__isnull=True)
+        ventas_pos = ventas_cobradas.filter(orden_trabajo__isnull=True, ordentrabajo__isnull=True)
         self.cantidad_ventas = ventas_pos.count()
 
         # Total real cobrado = Venta.total (subtotal + iva - descuento)
@@ -271,6 +271,7 @@ class CierreDiario(models.Model):
             venta__fecha_hora__date=self.fecha,
             venta__estado='COMPLETADA',
             venta__orden_trabajo__isnull=True,
+            venta__ordentrabajo__isnull=True,
             es_servicio=False
         ).aggregate(
             total=Sum(F('subtotal') + F('iva') - F('descuento'), output_field=models.DecimalField())
@@ -280,6 +281,7 @@ class CierreDiario(models.Model):
             venta__fecha_hora__date=self.fecha,
             venta__estado='COMPLETADA',
             venta__orden_trabajo__isnull=True,
+            venta__ordentrabajo__isnull=True,
             es_servicio=True
         ).aggregate(
             total=Sum(F('subtotal') - F('descuento'), output_field=models.DecimalField())

@@ -1357,6 +1357,8 @@ def api_procesar_venta_pos_mejorado(request):
             estado_anterior = orden.estado
             orden.facturado = True
             orden.venta = venta
+            # Enlace inverso: así los reportes saben que esta venta es de taller y no la cuentan como POS
+            Venta.objects.filter(pk=venta.pk).update(orden_trabajo=orden)
             orden.estado = 'ENTREGADO'
             orden.save()
             SeguimientoOrden.objects.create(

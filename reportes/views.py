@@ -71,7 +71,7 @@ def _ventas_pos(fecha_inicio, fecha_fin):
     Una orden cobrada en el POS genera una Venta, pero en los reportes cuenta como TALLER
     (se suma en _ordenes_taller). Si también se contara aquí, el mismo dinero saldría dos veces.
     """
-    return _ventas_cobradas(fecha_inicio, fecha_fin).filter(orden_trabajo__isnull=True)
+    return _ventas_cobradas(fecha_inicio, fecha_fin).filter(orden_trabajo__isnull=True, ordentrabajo__isnull=True)
 
 
 def _pedidos_online(fecha_inicio, fecha_fin):
@@ -234,6 +234,7 @@ def reporte_ventas_completo(request):
         venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
         venta__estado='COMPLETADA',
         venta__orden_trabajo__isnull=True,
+        venta__ordentrabajo__isnull=True,
         es_servicio=False
     ).aggregate(total=Sum('subtotal'))['total'] or Decimal('0')
 
@@ -241,6 +242,7 @@ def reporte_ventas_completo(request):
         venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
         venta__estado='COMPLETADA',
         venta__orden_trabajo__isnull=True,
+        venta__ordentrabajo__isnull=True,
         es_servicio=True
     ).aggregate(total=Sum('subtotal'))['total'] or Decimal('0')
 
@@ -464,6 +466,7 @@ def reporte_tecnicos(request):
             es_servicio=True,
             venta__estado='COMPLETADA',
             venta__orden_trabajo__isnull=True,
+            venta__ordentrabajo__isnull=True,
             venta__fecha_hora__date__range=[fecha_inicio, fecha_fin]
         )
 
@@ -521,6 +524,7 @@ def reporte_tecnicos(request):
                 es_servicio=True,
                 venta__estado='COMPLETADA',
                 venta__orden_trabajo__isnull=True,
+                venta__ordentrabajo__isnull=True,
                 venta__fecha_hora__date__range=[fecha_inicio, fecha_fin]
             ).values(
                 'tipo_servicio__nombre',
@@ -531,12 +535,31 @@ def reporte_tecnicos(request):
                 tiempo_promedio=Avg('id')
             ).order_by('-cantidad')
 
+            # Más los servicios que este técnico hizo en órdenes de taller (una sola vez, desde la orden)
+            acum_sel = {}
+            for r in servicios_agrupados:
+                acum_sel[(r['tipo_servicio__nombre'], r['tipo_servicio__categoria__nombre'])] = dict(r)
+            for r in ServicioOrden.objects.filter(
+                orden__in=ordenes_sel, tecnico_asignado=tec_sel
+            ).values('tipo_servicio__nombre', 'tipo_servicio__categoria__nombre').annotate(
+                cantidad=Count('id'), total=Sum('precio_servicio')
+            ):
+                k = (r['tipo_servicio__nombre'], r['tipo_servicio__categoria__nombre'])
+                fila = acum_sel.setdefault(k, {
+                    'tipo_servicio__nombre': k[0], 'tipo_servicio__categoria__nombre': k[1],
+                    'cantidad': 0, 'total': Decimal('0'), 'tiempo_promedio': 0,
+                })
+                fila['cantidad'] += r['cantidad']
+                fila['total'] = (fila['total'] or Decimal('0')) + (r['total'] or Decimal('0'))
+            servicios_agrupados = sorted(acum_sel.values(), key=lambda x: -x['cantidad'])
+
             # Ventas POS con este tecnico
             ventas_pos_tec = VentaM.objects.filter(
                 detalleventa__tecnico=tec_sel,
                 detalleventa__es_servicio=True,
                 estado='COMPLETADA',
                 orden_trabajo__isnull=True,
+                ordentrabajo__isnull=True,
                 fecha_hora__date__range=[fecha_inicio, fecha_fin]
             ).distinct().select_related('cliente').order_by('-fecha_hora')
 
@@ -559,18 +582,42 @@ def reporte_tecnicos(request):
 
     # ── Servicios más realizados en general ───────────────────────
     from ventas.models import DetalleVenta as DV
-    top_servicios_global = DV.objects.filter(
+    # Servicios hechos en el POS directamente (sin orden) + servicios de órdenes de taller.
+    # Las líneas de ventas que vienen de una orden NO se cuentan aquí: ya salen en la orden.
+    acumulado = {}
+
+    def _sumar(nombre, categoria, cantidad, total):
+        fila = acumulado.setdefault((nombre, categoria), {'cantidad': 0, 'total': Decimal('0')})
+        fila['cantidad'] += cantidad
+        fila['total'] += total or Decimal('0')
+
+    for r in DV.objects.filter(
         tecnico__isnull=False,
         es_servicio=True,
         venta__estado='COMPLETADA',
+        venta__orden_trabajo__isnull=True,
+        venta__ordentrabajo__isnull=True,
         venta__fecha_hora__date__range=[fecha_inicio, fecha_fin]
-    ).values(
-        'tipo_servicio__nombre',
-        'tipo_servicio__categoria__nombre'
-    ).annotate(
-        cantidad=Count('id'),
-        total=Sum('total')
-    ).order_by('-cantidad')[:15]
+    ).values('tipo_servicio__nombre', 'tipo_servicio__categoria__nombre').annotate(
+        cantidad=Count('id'), total=Sum('total')
+    ):
+        _sumar(r['tipo_servicio__nombre'], r['tipo_servicio__categoria__nombre'], r['cantidad'], r['total'])
+
+    for r in ServicioOrden.objects.filter(
+        tecnico_asignado__isnull=False,
+        orden__in=ordenes_periodo,
+    ).values('tipo_servicio__nombre', 'tipo_servicio__categoria__nombre').annotate(
+        cantidad=Count('id'), total=Sum('precio_servicio')
+    ):
+        _sumar(r['tipo_servicio__nombre'], r['tipo_servicio__categoria__nombre'], r['cantidad'], r['total'])
+
+    top_servicios_global = sorted(
+        (
+            {'tipo_servicio__nombre': n, 'tipo_servicio__categoria__nombre': c, **v}
+            for (n, c), v in acumulado.items()
+        ),
+        key=lambda x: -x['cantidad']
+    )[:15]
 
     context = {
         'active_page': 'reportes',
