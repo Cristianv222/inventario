@@ -1075,6 +1075,76 @@
             to { transform: rotate(360deg); }
         }
         .spin { animation: spin 1s linear infinite; }
+
+    /* ====================================================================
+       POS EN CELULAR / TABLET  (solo pantallas <= 991px; el escritorio no cambia)
+       Es una capa de estilos: no toca ninguna función del POS.
+       ==================================================================== */
+    .pos-mobile-bar { display: none; }
+
+    @media (max-width: 991.98px) {
+        .pos-container { padding: .5rem; padding-bottom: 5.5rem; min-height: 0; }
+        .pos-main { grid-template-columns: 1fr; gap: .75rem; }
+        .card { margin-bottom: .75rem; }
+        .card-header { padding: .75rem 1rem; }
+        .cart-panel { height: auto; }
+        .cart-items { max-height: none; }
+        .cart-section, .quick-actions { padding: .75rem 1rem; }
+        .pos-quick-search { padding: .75rem 1rem .5rem; }
+        .pos-shortcuts { display: none !important; }          /* atajos de teclado: no sirven en el teléfono */
+
+        /* Barra de total fija abajo */
+        .pos-mobile-bar {
+            display: flex; align-items: center; gap: .75rem;
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030;
+            padding: .6rem .9rem calc(.6rem + env(safe-area-inset-bottom));
+            background: #fff; border-top: 1px solid rgba(0,0,0,.12);
+            box-shadow: 0 -4px 12px rgba(0,0,0,.1);
+            transition: transform .2s ease;
+        }
+        .pos-mobile-bar.oculta { transform: translateY(110%); }
+        .pos-mobile-bar .pmb-info { flex: 1 1 auto; line-height: 1.15; min-width: 0; }
+        .pos-mobile-bar .pmb-items { font-size: .75rem; color: #6c757d; }
+        .pos-mobile-bar .pmb-total { font-size: 1.35rem; font-weight: 700; color: #198754; }
+        .pos-mobile-bar .pmb-btn {
+            flex: 0 0 auto; min-height: 48px; padding: 0 1.1rem; border: 0; border-radius: .6rem;
+            background: #198754; color: #fff; font-weight: 600; font-size: 1rem;
+        }
+        .pos-mobile-bar .pmb-btn:disabled { background: #adb5bd; }
+
+        /* Campos cómodos de tocar y sin zoom automático en el teléfono */
+        .pos-container .form-control, .pos-container .form-select,
+        .modal .form-control, .modal .form-select, #quickSearchInput { font-size: 16px; min-height: 44px; }
+        .pos-container .btn, .modal .btn { min-height: 40px; }
+
+        /* Líneas del carrito: nombre arriba (ancho completo); cantidad, total y quitar abajo */
+        .cart-item { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .75rem; }
+        .cart-item > .item-info { flex: 1 1 100%; min-width: 0; }
+        .cart-item .item-total { margin-left: auto; font-size: 1rem; }
+        .qty-btn, .remove-btn { width: 38px; height: 38px; font-size: 1rem; }
+        .qty-display { min-width: 32px; font-size: 1rem; }
+        .quantity-controls { gap: .6rem; }
+
+        /* Totales y cobro */
+        .total-row .total-label, .total-row .total-value { font-size: .9rem; }
+        .checkout-btn { min-height: 54px; font-size: 1.1rem; }
+
+        /* Listas dentro de ventanas: no se salen de la pantalla */
+        .modal-body { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .modal-body table { min-width: 520px; }
+        .modal-item { padding: .75rem; }
+    }
+
+    @media (max-width: 575.98px) {
+        .actions-grid { grid-template-columns: repeat(2, 1fr); }
+        .action-btn { padding: .85rem .5rem; min-height: 64px; font-size: .9rem; }
+        .search-tips { flex-wrap: wrap; }
+        .payment-grid { grid-template-columns: 1fr 1fr; }
+        /* Ventanas a pantalla completa (menos las pequeñas centradas: PIN y confirmación) */
+        .modal-dialog:not(.modal-dialog-centered) { margin: 0; max-width: none; min-height: 100%; }
+        .modal-dialog:not(.modal-dialog-centered) .modal-content { min-height: 100vh; border-radius: 0; }
+        .modal-dialog.modal-dialog-centered { margin: .75rem; }
+    }
     </style>
 {% endblock %}
 
@@ -1301,6 +1371,18 @@
             </div>
         </div>
     </div>
+</div>
+
+
+<!-- Barra de total para celular (solo se ve en pantallas pequeñas; el botón lleva al cobro) -->
+<div class="pos-mobile-bar" id="posMobileBar">
+    <div class="pmb-info">
+        <div class="pmb-items" id="pmbItems">0 items</div>
+        <div class="pmb-total" id="pmbTotal">$0.00</div>
+    </div>
+    <button type="button" class="pmb-btn" id="pmbBtn" disabled>
+        <i class="bi bi-credit-card me-1"></i> Cobrar
+    </button>
 </div>
 
 <!-- Modal de Confirmación de Venta -->
@@ -4230,5 +4312,36 @@
     }
 
     console.log('✅ POS inicializado correctamente');
+</script>
+
+<script>
+/* Barra de total para celular: solo LEE los valores que ya calcula el POS; no cambia nada del carrito. */
+(function () {
+    const bar = document.getElementById('posMobileBar');
+    if (!bar) return;
+    const total = document.getElementById('totalAmount');
+    const items = document.getElementById('itemCountBadge');
+    const checkout = document.getElementById('checkoutBtn');
+    const btn = document.getElementById('pmbBtn');
+    function refrescar() {
+        document.getElementById('pmbTotal').textContent = total ? total.textContent.trim() : '$0.00';
+        document.getElementById('pmbItems').textContent = items ? items.textContent.trim() : '';
+        btn.disabled = !checkout || checkout.disabled;
+    }
+    [total, items].forEach(el => el && new MutationObserver(refrescar).observe(el, { childList: true, characterData: true, subtree: true }));
+    if (checkout) new MutationObserver(refrescar).observe(checkout, { attributes: true, attributeFilter: ['disabled'] });
+    refrescar();
+    btn.addEventListener('click', () => {
+        const destino = document.querySelector('.cart-panel .checkout-section') || document.querySelector('.cart-panel');
+        if (destino) destino.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    // Cuando el botón real de "Completar Venta" ya está a la vista, se esconde la barra
+    if ('IntersectionObserver' in window && checkout) {
+        new IntersectionObserver((e) => bar.classList.toggle('oculta', e[0].isIntersecting), { threshold: 0.6 }).observe(checkout);
+    }
+    // Si hay un modal abierto no tapa nada
+    document.addEventListener('show.bs.modal', () => bar.classList.add('oculta'));
+    document.addEventListener('hidden.bs.modal', () => { if (!document.querySelector('.modal.show')) bar.classList.remove('oculta'); });
+})();
 </script>
 {% endblock %}
