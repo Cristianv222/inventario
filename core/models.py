@@ -197,6 +197,9 @@ class AseoSorteo(models.Model):
     creado_en = models.DateTimeField(auto_now_add=True)
     participantes = models.JSONField(default=list, help_text='Quiénes entraron y cuánta carga llevaba cada uno.')
     intentos = models.PositiveIntegerField(default=1)
+    anulado = models.BooleanField(default=False)
+    motivo_anulacion = models.CharField(max_length=200, blank=True)
+    anulado_por = models.ForeignKey(_settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
 
     class Meta:
         ordering = ['-fecha_inicio']

@@ -11,7 +11,7 @@
 {% block content %}
 <div class="container-fluid py-3" style="max-width:1000px">
   <h1 class="h4 fw-bold mb-1"><i class="fas fa-broom"></i> Aseo del baño</h1>
-  <p class="text-muted small">Ciclos de 2 semanas (lunes a sábado). Cada persona hace los mismos días y se sortea cuáles. Lo sorteado no se puede cambiar.</p>
+  <p class="text-muted small">Ciclos de 2 semanas (lunes a viernes). Cada persona hace los mismos días y se sortea cuáles. Lo sorteado no se puede cambiar.</p>
 
   <div class="ac">
     <h2>Calendario</h2>
@@ -83,7 +83,9 @@
       <button class="btn btn-success" {% if not filas %}disabled{% endif %}><i class="fas fa-random"></i> Sortear próximo ciclo</button>
     </form>
     {% if sorteos %}<hr><h3 class="h6">Historial de sorteos</h3>
-    <ul class="small mb-0">{% for s in sorteos %}<li>{{ s }} — lanzado por {{ s.creado_por|default:"—" }} el {{ s.creado_en|date:"d/m/Y H:i" }} · {{ s.participantes|length }} participantes</li>{% endfor %}</ul>{% endif %}
+    <ul class="small mb-0 list-unstyled">{% for s in sorteos %}<li class="mb-2">{{ s }}{% if s.anulado %} <span class="est NO_HECHO">Anulado</span> <span class="text-muted">{{ s.motivo_anulacion }}</span>{% endif %}
+      <span class="text-muted">— lanzado por {{ s.creado_por|default:"—" }} el {{ s.creado_en|date:"d/m/Y H:i" }}</span>
+      {% if not s.anulado %}<form method="post" action="{% url 'core:aseo_anular' s.pk %}" class="d-inline" onsubmit="return confirm('¿Anular este sorteo? Se borran sus turnos y podrás sortear de nuevo. Solo se puede si nadie ha registrado aseo.')">{% csrf_token %}<input type="hidden" name="motivo" value="Se rehizo con nuevas reglas"><button class="btn btn-outline-danger btn-sm py-0 ms-1">Anular</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
   </div>
   {% endif %}
 </div>

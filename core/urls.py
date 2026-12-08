@@ -13,6 +13,7 @@ urlpatterns = [
     path('aseo/agregar/', aseo_views.aseo_agregar, name='aseo_agregar'),
     path('aseo/quitar/<int:usuario_id>/', aseo_views.aseo_quitar, name='aseo_quitar'),
     path('aseo/dias/<int:usuario_id>/', aseo_views.aseo_dias, name='aseo_dias'),
+    path('aseo/anular/<int:sorteo_id>/', aseo_views.aseo_anular, name='aseo_anular'),
     path('aseo/sortear/', aseo_views.aseo_sortear, name='aseo_sortear'),
     path('aseo/turno/<int:turno_id>/marcar/', aseo_views.aseo_marcar, name='aseo_marcar'),
 

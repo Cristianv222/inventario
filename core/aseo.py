@@ -2,7 +2,7 @@
 Aseo del baño: sorteo justo y control de cumplimiento.
 
 Reglas:
-  * El ciclo son 2 semanas (lunes a sábado = 12 días). Con 4 personas son 3 días exactos para cada una.
+  * El ciclo son 2 semanas (lunes a viernes = 10 días). Con 5 personas son 2 días exactos; con 4 salen 3, 3, 2, 2 y se compensa.
   * Si los días no se dividen parejo (3, 5, 7 personas...), los días sobrantes se sortean solo entre
     quienes llevan MENOS turnos acumulados, así el reparto se compensa ciclo tras ciclo.
   * Una vez sorteado queda fijo: nadie lo repite ni lo edita.
@@ -28,8 +28,8 @@ def lunes_de(d):
 
 
 def dias_del_ciclo(lunes):
-    """Lunes a sábado de dos semanas consecutivas (12 fechas)."""
-    return [lunes + timedelta(days=s * 7 + i) for s in range(2) for i in range(6)]
+    """Lunes a viernes de dos semanas consecutivas (10 fechas). Los sábados no hay aseo."""
+    return [lunes + timedelta(days=s * 7 + i) for s in range(2) for i in range(5)]
 
 
 def carga_de(participante):
@@ -119,18 +119,20 @@ def participantes_activos():
 
 
 def desde_sugerida(ahora=None):
-    """Hoy si todavía es temprano; si ya es tarde, mañana (y el domingo salta al lunes)."""
+    """Hoy si todavía es temprano; si ya es tarde, mañana (el fin de semana salta al lunes)."""
     ahora = ahora or timezone.localtime()
     d = ahora.date() + (timedelta(days=1) if ahora.hour >= 14 else timedelta(0))
-    return d + timedelta(days=1) if d.weekday() == 6 else d
+    while d.weekday() >= 5:         # sábado y domingo no hay aseo
+        d += timedelta(days=1)
+    return d
 
 
 def proximo_ciclo(hoy=None):
     """Primer lunes (hoy o posterior, o el de esta semana si aún no tiene sorteo) sin turnos asignados."""
     hoy = hoy or timezone.localdate()
     lunes = lunes_de(hoy)
-    if hoy.weekday() == 6:          # domingo: el ciclo útil empieza mañana
-        lunes += timedelta(days=1)
+    if hoy.weekday() >= 5:          # fin de semana: el ciclo útil empieza el lunes
+        lunes += timedelta(days=7)
     while AseoTurno.objects.filter(fecha__range=(lunes, lunes + timedelta(days=DIAS_CICLO - 1))).exists():
         lunes += timedelta(days=DIAS_CICLO)
     return lunes
@@ -212,7 +214,7 @@ def quitar_participante(usuario):
 @transaction.atomic
 def guardar_dias_libres(usuario, dias):
     """Define los días en que no asiste; si ya tenía turnos pendientes en esos días, se pasan a otra persona."""
-    dias = sorted({int(d) for d in dias if str(d).isdigit() and 0 <= int(d) <= 5})
+    dias = sorted({int(d) for d in dias if str(d).isdigit() and 0 <= int(d) <= 4})
     p = AseoParticipante.objects.get(usuario=usuario)
     p.dias_libres = dias
     p.save(update_fields=['dias_libres'])
@@ -224,6 +226,21 @@ def guardar_dias_libres(usuario, dias):
     if afectados and otros:
         _reasignar(afectados, otros, f'Reasignado: {usuario} no asiste ese día')
     return len(afectados)
+
+
+@transaction.atomic
+def anular_sorteo(sorteo, por, motivo=''):
+    """Borra los turnos de un sorteo para poder repetirlo. Solo si nadie ha registrado aseo todavía.
+    El sorteo queda en el historial marcado como anulado (no se pierde el rastro)."""
+    if sorteo.anulado:
+        raise ValueError('Ese sorteo ya está anulado.')
+    if sorteo.turnos.filter(estado=AseoTurno.HECHO).exists():
+        raise ValueError('No se puede anular: ya hay aseos registrados en ese sorteo.')
+    n = sorteo.turnos.count()
+    sorteo.turnos.all().delete()
+    sorteo.anulado, sorteo.anulado_por, sorteo.motivo_anulacion = True, por, (motivo or 'Anulado por el administrador')[:200]
+    sorteo.save(update_fields=['anulado', 'anulado_por', 'motivo_anulacion'])
+    return n
 
 
 def marcar_hecho(turno, quien, hecho=True, nota=''):
@@ -243,18 +260,18 @@ def cerrar_vencidos(hoy=None):
 
 def puede_marcar(user):
     """Solo el vendedor (cualquier usuario que no sea técnico) y los administradores registran el aseo."""
-    return user.is_staff or user.is_superuser or getattr(user, 'tecnico', None) is None
+    return user.is_superuser or getattr(user, 'tecnico', None) is None
 
 
 def resumen(user, hoy=None):
     """Datos para los widgets del dashboard y del panel del técnico. None si no hay nada que mostrar."""
     hoy = hoy or timezone.localdate()
-    es_admin = user.is_staff or user.is_superuser
+    es_admin = user.is_superuser
     if not es_admin and not AseoTurno.objects.exists():
         return None
     cerrar_vencidos(hoy)
     lunes = lunes_de(hoy)
-    semana = list(AseoTurno.objects.filter(fecha__range=(lunes, lunes + timedelta(days=5))).select_related('asignado', 'hecho_por'))
+    semana = list(AseoTurno.objects.filter(fecha__range=(lunes, lunes + timedelta(days=4))).select_related('asignado', 'hecho_por'))
     turno_hoy = next((t for t in semana if t.fecha == hoy), None)
     proximos = list(AseoTurno.objects.filter(fecha__gt=hoy).select_related('asignado')[:3])
     mio_pendiente = AseoTurno.objects.filter(asignado=user, fecha__gte=hoy, estado=AseoTurno.PENDIENTE).order_by('fecha').first()

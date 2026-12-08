@@ -12,7 +12,7 @@ from .models import AseoParticipante, AseoSorteo, AseoTurno
 
 
 def _es_admin(u):
-    return u.is_staff or u.is_superuser
+    return u.is_superuser          # solo el super administrador gestiona: sorteo, anular, participantes, días libres
 
 
 @login_required
@@ -38,7 +38,7 @@ def aseo_panel(request):
         'active_page': 'aseo', 'es_admin': _es_admin(request.user), 'puede_marcar': aseo.puede_marcar(request.user), 'hoy': hoy,
         'filas': filas, 'turnos': turnos, 'sorteos': AseoSorteo.objects.all()[:10],
         'candidatos': User.objects.filter(is_active=True).exclude(pk__in=ids).order_by('nombre', 'apellido') if _es_admin(request.user) else [],
-        'dias_semana': [(0, 'Lun'), (1, 'Mar'), (2, 'Mié'), (3, 'Jue'), (4, 'Vie'), (5, 'Sáb')], 'proximo_ciclo': proximo, 'desde_sugerida': aseo.desde_sugerida(), 'proximo_fin': proximo + timedelta(days=aseo.DIAS_CICLO - 2),
+        'dias_semana': [(0, 'Lun'), (1, 'Mar'), (2, 'Mié'), (3, 'Jue'), (4, 'Vie')], 'proximo_ciclo': proximo, 'desde_sugerida': aseo.desde_sugerida(), 'proximo_fin': proximo + timedelta(days=aseo.DIAS_CICLO - 3),
         'todos': aseo.participantes_activos().select_related('usuario'),
     })
 
@@ -86,8 +86,8 @@ def aseo_sortear(request):
             desde = date.fromisoformat(request.POST.get('desde', ''))
         except ValueError:
             desde = None
-        if desde and desde.weekday() == 6:
-            raise ValueError('El domingo no hay aseo; elige un día de lunes a sábado.')
+        if desde and desde.weekday() >= 5:
+            raise ValueError('Sábado y domingo no hay aseo; elige un día de lunes a viernes.')
         s = aseo.lanzar_sorteo(aseo.proximo_ciclo(desde or timezone.localdate()), request.user, desde)
         messages.success(request, f'Sorteo realizado: {s}. Ya no se puede modificar.')
     except ValueError as e:
@@ -128,4 +128,18 @@ def aseo_dias(request, usuario_id):
         return redirect('core:aseo')
     n = aseo.guardar_dias_libres(u, request.POST.getlist('dias'))
     messages.success(request, f'Días que no asiste {u}: guardado.' + (f' {n} turno(s) pendientes se pasaron a otra persona.' if n else ''))
+    return redirect('core:aseo')
+
+
+@login_required
+@require_POST
+def aseo_anular(request, sorteo_id):
+    if not _solo_admin(request):
+        return redirect('core:aseo')
+    s = get_object_or_404(AseoSorteo, pk=sorteo_id)
+    try:
+        n = aseo.anular_sorteo(s, request.user, request.POST.get('motivo', ''))
+        messages.success(request, f'Sorteo anulado ({n} turnos borrados). Ya puedes sortear de nuevo.')
+    except ValueError as e:
+        messages.error(request, str(e))
     return redirect('core:aseo')
