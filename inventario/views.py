@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.http import JsonResponse, HttpResponse, FileResponse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
@@ -227,6 +228,16 @@ def crear_producto(request):
         codigo = request.GET.get('codigo')
         if codigo:
             initial['codigo_unico'] = codigo
+        # Datos sugeridos al leer la foto de una etiqueta (el usuario los revisa antes de guardar)
+        nombre = (request.GET.get('nombre') or '').strip()
+        if nombre:
+            initial['nombre'] = nombre[:200]
+        precio = (request.GET.get('precio_venta') or '').strip()
+        if precio:
+            try:
+                initial['precio_venta'] = Decimal(precio)
+            except Exception:
+                pass
         
         form = ProductoForm(initial=initial)
     
@@ -1015,6 +1026,71 @@ def api_buscar_producto_por_codigo(request):
             
     except Exception as e:
         return JsonResponse({'success': False, 'message': f'Error: {str(e)}'})
+
+@login_required
+def api_escanear_producto(request):
+    """Ficha completa de un producto a partir del código leído con la cámara (para el celular)."""
+    codigo = (request.GET.get('codigo') or '').strip()
+    if not codigo:
+        return JsonResponse({'encontrado': False, 'codigo': '', 'message': 'Código vacío'})
+
+    producto = (Producto.objects.select_related('categoria', 'marca')
+                .filter(codigo_unico__iexact=codigo).first())
+    if not producto:
+        # Algunos lectores agregan espacios o guiones: probar también sin ellos
+        limpio = codigo.replace(' ', '').replace('-', '')
+        if limpio != codigo:
+            producto = (Producto.objects.select_related('categoria', 'marca')
+                        .filter(codigo_unico__iexact=limpio).first())
+    if not producto:
+        return JsonResponse({'encontrado': False, 'codigo': codigo})
+
+    datos = {
+        'id': producto.id,
+        'codigo': producto.codigo_unico,
+        'nombre': producto.nombre,
+        'descripcion': producto.descripcion or '',
+        'categoria': producto.categoria.nombre if producto.categoria else '',
+        'marca': producto.marca.nombre if producto.marca else '',
+        'precio_venta': float(producto.precio_venta),
+        'incluye_iva': bool(producto.incluye_iva),
+        'stock': float(producto.stock_actual),
+        'stock_minimo': float(producto.stock_minimo or 0),
+        'ubicacion': producto.ubicacion_almacen or '',
+        'activo': bool(producto.activo),
+        'imagen': producto.imagen.url if getattr(producto, 'imagen', None) else '',
+        'url_detalle': reverse('inventario:detalle_producto', args=[producto.id]),
+        'url_editar': reverse('inventario:editar_producto', args=[producto.id]),
+    }
+    # El costo solo lo ve el super administrador
+    if request.user.is_superuser:
+        datos['precio_compra'] = float(producto.precio_compra)
+    return JsonResponse({'encontrado': True, 'producto': datos})
+
+
+@login_required
+@require_POST
+def api_leer_etiqueta(request):
+    """Lee la foto de una etiqueta y devuelve código/nombre/precio SUGERIDOS (nunca guarda nada)."""
+    foto = request.FILES.get('foto')
+    if not foto:
+        return JsonResponse({'ok': False, 'message': 'No llegó la foto.'}, status=400)
+    if foto.size > 8 * 1024 * 1024:
+        return JsonResponse({'ok': False, 'message': 'La foto es demasiado grande (máx. 8 MB).'}, status=400)
+    try:
+        from inventario.services.etiqueta_ocr import leer_etiqueta
+        from inventario.services.pdf_parser import _get_groq_key
+        resultado = leer_etiqueta(
+            foto.read(),
+            codigo_hint=(request.POST.get('codigo') or '').strip(),
+            api_key=_get_groq_key(),
+        )
+        return JsonResponse(resultado)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('Error leyendo la etiqueta')
+        return JsonResponse({'ok': False, 'message': 'No se pudo leer la etiqueta. Inténtalo de nuevo.'}, status=500)
+
 
 # ========================================
 # IMPORTACIÓN/EXPORTACIÓN CSV

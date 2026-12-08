@@ -61,6 +61,8 @@ urlpatterns = [
     # ========================================
     path('api/productos/', views.api_productos, name='api_productos'),
     path('api/buscar-producto-codigo/', views.api_buscar_producto_por_codigo, name='api_buscar_producto_por_codigo'),
+    path('api/escanear-producto/', views.api_escanear_producto, name='api_escanear_producto'),
+    path('api/leer-etiqueta/', views.api_leer_etiqueta, name='api_leer_etiqueta'),
     
     # ========================================
     # APIs PARA CÁLCULO DE PRECIOS
@@ -118,4 +120,4 @@ urlpatterns = [
     path('admin/cupones/<int:cupon_id>/editar/', views.editar_cupon_view, name='editar_cupon'),
     path('admin/cupones/<int:cupon_id>/eliminar/', views.eliminar_cupon_view, name='eliminar_cupon'),
     path('admin/cupones/<int:cupon_id>/toggle/', views.toggle_cupon_ajax, name='toggle_cupon_ajax'),
-]
+]
