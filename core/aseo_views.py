@@ -38,7 +38,7 @@ def aseo_panel(request):
         'active_page': 'aseo', 'es_admin': _es_admin(request.user), 'puede_marcar': aseo.puede_marcar(request.user), 'hoy': hoy,
         'filas': filas, 'turnos': turnos, 'sorteos': AseoSorteo.objects.all()[:10],
         'candidatos': User.objects.filter(is_active=True).exclude(pk__in=ids).order_by('nombre', 'apellido') if _es_admin(request.user) else [],
-        'proximo_ciclo': proximo, 'desde_sugerida': aseo.desde_sugerida(), 'proximo_fin': proximo + timedelta(days=aseo.DIAS_CICLO - 2),
+        'dias_semana': [(0, 'Lun'), (1, 'Mar'), (2, 'Mié'), (3, 'Jue'), (4, 'Vie'), (5, 'Sáb')], 'proximo_ciclo': proximo, 'desde_sugerida': aseo.desde_sugerida(), 'proximo_fin': proximo + timedelta(days=aseo.DIAS_CICLO - 2),
         'todos': aseo.participantes_activos().select_related('usuario'),
     })
 
@@ -115,3 +115,17 @@ def aseo_marcar(request, turno_id):
         aseo.marcar_hecho(t, quien, nota=request.POST.get('nota', '') or ('' if quien.pk == t.asignado_id else f'Lo cubrió {quien}'))
         messages.success(request, '¡Aseo registrado!')
     return redirect(request.POST.get('next') or 'core:aseo')
+
+
+@login_required
+@require_POST
+def aseo_dias(request, usuario_id):
+    if not _solo_admin(request):
+        return redirect('core:aseo')
+    u = get_object_or_404(get_user_model(), pk=usuario_id)
+    if not AseoParticipante.objects.filter(usuario=u).exists():
+        messages.error(request, 'Esa persona no está en el sorteo.')
+        return redirect('core:aseo')
+    n = aseo.guardar_dias_libres(u, request.POST.getlist('dias'))
+    messages.success(request, f'Días que no asiste {u}: guardado.' + (f' {n} turno(s) pendientes se pasaron a otra persona.' if n else ''))
+    return redirect('core:aseo')

@@ -19,11 +19,11 @@
 </style>
 <div class="aseo-w">
   <div class="aw-top">
-    <div class="aw-ico">🧹</div>
+    <div class="aw-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 4.6 13 11"/><path d="M10.5 9.5 14.5 13.5 12 17c-2 3-6 4-9 4 0-3 1-7 4-9z"/><path d="M8 14l2 2"/></svg></div>
     <div>
       {% if aseo.turno_hoy %}
         <div class="aw-tit">Aseo de hoy: {% if aseo.es_mi_turno_hoy %}¡te toca a ti!{% else %}{{ aseo.turno_hoy.asignado.nombre }} {{ aseo.turno_hoy.asignado.apellido }}{% endif %}
-          {% if aseo.turno_hoy.estado == 'HECHO' %}<span style="color:#16a34a"> · ✓ hecho</span>{% endif %}</div>
+          {% if aseo.turno_hoy.estado == 'HECHO' %}<span style="color:#16a34a"> · <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px"><path d="M13.485 3.929a.75.75 0 0 1 .086 1.056l-6.5 7.5a.75.75 0 0 1-1.1.04l-3.5-3.5a.75.75 0 1 1 1.06-1.06l2.93 2.93 5.97-6.89a.75.75 0 0 1 1.054-.076z"/></svg> hecho</span>{% endif %}</div>
         <div class="aw-sub">{% if aseo.turno_hoy.estado == 'HECHO' %}Lo registró {{ aseo.turno_hoy.hecho_por.nombre }}{% else %}Pendiente{% endif %}</div>
       {% elif aseo.mio_pendiente %}
         <div class="aw-tit">Hoy no hay aseo</div>
@@ -37,7 +37,7 @@
     {% if aseo.puede_marcar and aseo.turno_hoy and aseo.turno_hoy.estado != 'HECHO' %}
       <form method="post" action="{% url 'core:aseo_marcar' aseo.turno_hoy.pk %}">{% csrf_token %}
         <input type="hidden" name="next" value="{{ request.path }}">
-        <button class="aw-btn" type="submit">✓ Marcar como hecho</button>
+        <button class="aw-btn" type="submit"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px"><path d="M13.485 3.929a.75.75 0 0 1 .086 1.056l-6.5 7.5a.75.75 0 0 1-1.1.04l-3.5-3.5a.75.75 0 1 1 1.06-1.06l2.93 2.93 5.97-6.89a.75.75 0 0 1 1.054-.076z"/></svg> Marcar como hecho</button>
       </form>
     {% endif %}
     <a class="aw-btn sec" href="{% url 'core:aseo' %}">{% if aseo.es_admin %}Gestionar{% else %}Ver todo{% endif %}</a>

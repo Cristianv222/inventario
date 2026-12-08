@@ -178,6 +178,7 @@ class AseoParticipante(models.Model):
     carga_inicial = models.PositiveIntegerField(
         default=0,
         help_text='Turnos que se le cuentan al entrar, para no deberle el pasado a quien llega después.')
+    dias_libres = models.JSONField(default=list, blank=True, help_text='Días de la semana en que NO asiste (0=lunes … 5=sábado).')
     agregado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:

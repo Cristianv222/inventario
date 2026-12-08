@@ -67,19 +67,50 @@ def _violaciones(secuencia, fechas):
     return v
 
 
-def sortear(cargas, fechas, rng=_rng):
-    """Devuelve (lista de ids por fecha, intentos)."""
+def _construir(cupos, fechas, libres, rng):
+    """Arma una secuencia al azar respetando los días en que alguien no asiste. None si se atora."""
+    restantes = dict(cupos)
+    seq = {}
+    # primero los días con menos gente disponible (p. ej. los sábados), así no se quedan sin nadie
+    orden = sorted(range(len(fechas)),
+                   key=lambda k: (sum(1 for i in restantes if fechas[k].weekday() not in libres.get(i, ())), rng.random()))
+    for k in orden:
+        wd = fechas[k].weekday()
+        disp = [i for i, c in restantes.items() if c > 0 and wd not in libres.get(i, ())]
+        if not disp:
+            return None
+        elegido = rng.choice(disp)
+        seq[k] = elegido
+        restantes[elegido] -= 1
+    return [seq[k] for k in range(len(fechas))]
+
+
+def sortear(cargas, fechas, rng=_rng, libres=None):
+    """Devuelve (lista de ids por fecha, intentos). libres: {id: {weekday, ...}} días en que esa persona no asiste."""
+    libres = {i: set(d) for i, d in (libres or {}).items()}
     cupos = repartir_cupos(cargas, len(fechas), rng)
-    bolsa = [i for i, c in cupos.items() for _ in range(c)]
-    mejor, mejor_v = None, None
-    for intento in range(1, MAX_INTENTOS + 1):
-        rng.shuffle(bolsa)
-        v = _violaciones(bolsa, fechas)
+    mejor, mejor_v, intentos = None, None, 0
+    for intentos in range(1, MAX_INTENTOS + 1):
+        seq = _construir(cupos, fechas, libres, rng)
+        if seq is None:
+            continue
+        v = _violaciones(seq, fechas)
         if mejor is None or v < mejor_v:
-            mejor, mejor_v = list(bolsa), v
+            mejor, mejor_v = seq, v
         if v == 0:
-            return mejor, intento
-    return mejor, MAX_INTENTOS
+            return mejor, intentos
+    if mejor is None:   # los cupos parejos son imposibles con esas ausencias: se relajan
+        mejor = []
+        usados = Counter()
+        for f in fechas:
+            disp = [i for i in cargas if f.weekday() not in libres.get(i, ())]
+            if not disp:
+                raise ValueError(f'Nadie puede el {f:%d/%m}: todos marcaron que no asisten ese día.')
+            menor = min(usados[i] for i in disp)
+            e = rng.choice([i for i in disp if usados[i] == menor])
+            usados[e] += 1
+            mejor.append(e)
+    return mejor, intentos
 
 
 # ---------------------------------------------------------------- operaciones
@@ -122,7 +153,8 @@ def lanzar_sorteo(lunes, por, desde=None):
         raise ValueError('Ese ciclo ya terminó.')
 
     cargas = {p.usuario_id: carga_de(p) for p in parts}
-    secuencia, intentos = sortear(cargas, fechas)
+    libres = {p.usuario_id: p.dias_libres or [] for p in parts}
+    secuencia, intentos = sortear(cargas, fechas, libres=libres)
     sorteo = AseoSorteo.objects.create(
         fecha_inicio=fechas[0], fecha_fin=fechas[-1], creado_por=por, intentos=intentos,
         participantes=[{'id': p.usuario_id, 'nombre': str(p.usuario), 'carga': cargas[p.usuario_id]} for p in parts])
@@ -145,27 +177,53 @@ def agregar_participante(usuario):
     return obj
 
 
+def _reasignar(turnos, restantes, motivo):
+    """Reparte esos turnos entre quienes quedan: menor carga primero, sin vecinos seguidos y respetando días libres."""
+    hoy = timezone.localdate()
+    libres = {p.usuario_id: set(p.dias_libres or []) for p in restantes}
+    cargas = {p.usuario_id: carga_de(p) + AseoTurno.objects.filter(
+        asignado_id=p.usuario_id, estado=AseoTurno.PENDIENTE, fecha__gte=hoy).count() for p in restantes}
+    for t in turnos:
+        vecinos = set(AseoTurno.objects.filter(fecha__in=[t.fecha - timedelta(days=1), t.fecha + timedelta(days=1)])
+                      .values_list('asignado_id', flat=True))
+        aptos = [i for i in cargas if t.fecha.weekday() not in libres[i]]
+        if not aptos:
+            continue
+        libres_vec = [i for i in aptos if i not in vecinos] or aptos
+        menor = min(cargas[i] for i in libres_vec)
+        elegido = _rng.choice([i for i in libres_vec if cargas[i] == menor])
+        t.asignado_id = elegido
+        t.nota = motivo
+        t.save(update_fields=['asignado', 'nota'])
+        cargas[elegido] += 1
+
+
 @transaction.atomic
 def quitar_participante(usuario):
-    """Sale del sorteo; sus turnos futuros pendientes se re-sortean entre quienes quedan (los de menor carga primero)."""
+    """Sale del sorteo; sus turnos futuros pendientes se re-sortean entre quienes quedan."""
     AseoParticipante.objects.filter(usuario=usuario).update(activo=False)
     restantes = list(participantes_activos())
     futuros = list(AseoTurno.objects.filter(asignado=usuario, estado=AseoTurno.PENDIENTE, fecha__gte=timezone.localdate()).order_by('fecha'))
-    if not futuros or not restantes:
-        return len(futuros)
-    cargas = {p.usuario_id: carga_de(p) + AseoTurno.objects.filter(
-        asignado_id=p.usuario_id, estado=AseoTurno.PENDIENTE, fecha__gte=timezone.localdate()).count() for p in restantes}
-    for t in futuros:
-        vecinos = set(AseoTurno.objects.filter(fecha__in=[t.fecha - timedelta(days=1), t.fecha + timedelta(days=1)])
-                      .values_list('asignado_id', flat=True))
-        libres = [i for i in cargas if i not in vecinos] or list(cargas)
-        menor = min(cargas[i] for i in libres)
-        elegido = _rng.choice([i for i in libres if cargas[i] == menor])
-        t.asignado_id = elegido
-        t.nota = f'Reasignado: {usuario} salió del sorteo'
-        t.save(update_fields=['asignado', 'nota'])
-        cargas[elegido] += 1
+    if futuros and restantes:
+        _reasignar(futuros, restantes, f'Reasignado: {usuario} salió del sorteo')
     return len(futuros)
+
+
+@transaction.atomic
+def guardar_dias_libres(usuario, dias):
+    """Define los días en que no asiste; si ya tenía turnos pendientes en esos días, se pasan a otra persona."""
+    dias = sorted({int(d) for d in dias if str(d).isdigit() and 0 <= int(d) <= 5})
+    p = AseoParticipante.objects.get(usuario=usuario)
+    p.dias_libres = dias
+    p.save(update_fields=['dias_libres'])
+    if not dias:
+        return 0
+    afectados = [t for t in AseoTurno.objects.filter(asignado=usuario, estado=AseoTurno.PENDIENTE, fecha__gte=timezone.localdate())
+                 if t.fecha.weekday() in dias]
+    otros = [x for x in participantes_activos() if x.usuario_id != usuario.pk]
+    if afectados and otros:
+        _reasignar(afectados, otros, f'Reasignado: {usuario} no asiste ese día')
+    return len(afectados)
 
 
 def marcar_hecho(turno, quien, hecho=True, nota=''):

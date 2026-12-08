@@ -10,7 +10,7 @@
 {% endblock %}
 {% block content %}
 <div class="container-fluid py-3" style="max-width:1000px">
-  <h1 class="h4 fw-bold mb-1">🧹 Aseo del baño</h1>
+  <h1 class="h4 fw-bold mb-1"><i class="fas fa-broom"></i> Aseo del baño</h1>
   <p class="text-muted small">Ciclos de 2 semanas (lunes a sábado). Cada persona hace los mismos días y se sortea cuáles. Lo sorteado no se puede cambiar.</p>
 
   <div class="ac">
@@ -47,10 +47,14 @@
     <h2>Participantes</h2>
     {% if filas %}
     <div class="table-responsive"><table class="table table-sm align-middle">
-      <thead><tr><th>Persona</th><th class="text-center">Hizo</th><th class="text-center">No hizo</th><th class="text-center">Carga total</th><th>Próximo turno</th><th></th></tr></thead>
+      <thead><tr><th>Persona</th><th class="text-center">Hizo</th><th class="text-center">No hizo</th><th class="text-center">Carga total</th><th>Próximo turno</th><th>No asiste</th><th></th></tr></thead>
       <tbody>{% for f in filas %}
         <tr><td>{{ f.p.usuario.nombre }} {{ f.p.usuario.apellido }}</td><td class="text-center">{{ f.hechos }}</td><td class="text-center">{{ f.fallados }}</td>
           <td class="text-center">{{ f.carga }}</td><td>{% if f.proximo %}{{ f.proximo.fecha|date:"D d/m" }}{% else %}—{% endif %}</td>
+          <td>{% if es_admin %}<form method="post" action="{% url 'core:aseo_dias' f.p.usuario_id %}" class="d-flex flex-wrap gap-1 align-items-center">{% csrf_token %}
+            {% for n, d in dias_semana %}<label class="small mb-0"><input type="checkbox" name="dias" value="{{ n }}" {% if n in f.p.dias_libres %}checked{% endif %}> {{ d }}</label>{% endfor %}
+            <button class="btn btn-outline-primary btn-sm py-0">Guardar</button></form>
+            {% else %}{% for n, d in dias_semana %}{% if n in f.p.dias_libres %}{{ d }} {% endif %}{% endfor %}{% endif %}</td>
           <td class="text-end">{% if es_admin %}<form method="post" action="{% url 'core:aseo_quitar' f.p.usuario_id %}" onsubmit="return confirm('¿Sacar a esta persona del sorteo? Sus turnos pendientes se reparten entre los demás.')">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm">Quitar</button></form>{% endif %}</td></tr>
       {% endfor %}</tbody></table></div>
     <p class="text-muted small">“Carga total” es lo que cuenta para repartir parejo: quien lleva menos recibe los días sobrantes primero. Quien entra nuevo arranca con el promedio del grupo.</p>
