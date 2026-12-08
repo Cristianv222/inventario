@@ -13,22 +13,25 @@ RUIDO = ('VPMOTOS', 'VP MOTOS', 'POTENCIA SOBRE')
 
 
 def _ocr(image_bytes):
-    """OCR probando la foto derecha y girada (las etiquetas suelen fotografiarse de lado)."""
+    """OCR rápido: primero la foto derecha; solo si sale casi vacía se prueba girada.
+    Cada lectura tiene un tiempo máximo para que el servidor nunca se quede colgado."""
     from PIL import Image, ImageEnhance, ImageOps
     import pytesseract
 
     base = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert('L')
-    base.thumbnail((2200, 2200))
+    base.thumbnail((1500, 1500))
     base = ImageEnhance.Contrast(base).enhance(2.0)
     mejor = ''
-    for giro in (0, 90, 270, 180):
+    for giro in (0, 90, 270):
         img = base.rotate(giro, expand=True) if giro else base
         try:
-            texto = pytesseract.image_to_string(img, lang='spa+eng', config='--psm 6')
+            texto = pytesseract.image_to_string(img, lang='spa+eng', config='--psm 6', timeout=8)
         except Exception:
             continue
         if not mejor or _puntaje(texto) > _puntaje(mejor):
             mejor = texto
+        if _puntaje(mejor) >= 60:      # ya se leyó bastante texto: no hace falta probar más giros
+            break
     return mejor
 
 

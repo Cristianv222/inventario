@@ -1145,11 +1145,51 @@
         .modal-dialog:not(.modal-dialog-centered) .modal-content { min-height: 100vh; border-radius: 0; }
         .modal-dialog.modal-dialog-centered { margin: .75rem; }
     }
+
+    /* ===== NOTAS DE VENTA (burbujas) ===== */
+    .notas-bar { display: flex; align-items: center; gap: .6rem; margin-bottom: .75rem; padding: .45rem .6rem;
+        background: #fff; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,.08); }
+    .notas-bar-titulo { font-size: .8rem; font-weight: 600; color: #6c757d; white-space: nowrap; }
+    .notas-burbujas { display: flex; gap: .5rem; overflow-x: auto; flex: 1 1 auto; padding: 2px; scrollbar-width: thin; }
+    .nota-burbuja { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15;
+        border: 1.5px solid #3f51b5; background: #eef0ff; color: #283593; border-radius: 14px; padding: .35rem .8rem; cursor: pointer; text-align: left; }
+    .nota-burbuja:hover { background: #e0e4ff; }
+    .nota-burbuja .nb-nombre { font-weight: 600; font-size: .85rem; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nota-burbuja .nb-meta { font-size: .72rem; color: #5c6bc0; }
+    .nota-burbuja.en-pos { border-style: dashed; border-color: #adb5bd; background: #f1f3f5; color: #6c757d; }
+    .nota-burbuja.en-pos .nb-meta { color: #868e96; }
+    .nota-nueva { flex: 0 0 auto; border: 1.5px dashed #198754; background: #f0fff6; color: #198754; border-radius: 14px;
+        padding: .4rem .8rem; font-weight: 600; font-size: .85rem; cursor: pointer; }
+    .nota-nueva:hover { background: #d9f7e6; }
+    .nota-vacia { color: #adb5bd; font-size: .8rem; padding: .35rem .25rem; white-space: nowrap; }
+    #notaModal .nota-res { border: 1px solid #dee2e6; border-radius: 8px; padding: .55rem .7rem; cursor: pointer; background: #fff; }
+    #notaModal .nota-res:hover { background: #f1f5ff; border-color: #3f51b5; }
+    #notaModal .nota-linea { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid #eee; }
+    #notaModal .nota-linea .nl-nombre { flex: 1 1 auto; min-width: 0; font-size: .9rem; line-height: 1.2; }
+    #notaModal .nota-linea .nl-nombre small { color: #6c757d; display: block; }
+    #notaModal .nl-qty { display: flex; align-items: center; gap: .35rem; }
+    #notaModal .nl-qty button { width: 32px; height: 32px; border: 0; border-radius: 6px; background: #3f51b5; color: #fff; }
+    #notaModal .nl-total { min-width: 62px; text-align: right; font-weight: 600; color: #198754; }
+    #notaModal .nl-x { border: 0; background: #dc3545; color: #fff; width: 32px; height: 32px; border-radius: 50%; }
+    #notaBannerPos { display: none; }
+    @media (max-width: 991.98px) {
+        .notas-bar-titulo { display: none; }
+        .nota-burbuja { padding: .45rem .8rem; min-height: 44px; }
+        .nota-nueva { min-height: 44px; }
+    }
     </style>
 {% endblock %}
 
 {% block content %}
 <div class="pos-container">
+    <!-- Notas de venta: una burbuja por cliente en servicio (se abren en un modal) -->
+    <div class="notas-bar" id="notasBar" aria-label="Notas de venta abiertas">
+        <span class="notas-bar-titulo"><i class="bi bi-journal-text"></i> Notas</span>
+        <div class="notas-burbujas" id="notasBurbujas"></div>
+        <button type="button" class="nota-nueva" id="btnNotaNueva" title="Nueva nota de venta">
+            <i class="bi bi-plus-lg"></i> <span>Nueva</span>
+        </button>
+    </div>
     <!-- Main Content -->
     <div class="pos-main">
         <!-- Panel de Productos -->
@@ -1383,6 +1423,64 @@
     <button type="button" class="pmb-btn" id="pmbBtn" disabled>
         <i class="bi bi-credit-card me-1"></i> Cobrar
     </button>
+</div>
+
+
+<!-- Modal de una nota de venta (burbuja) -->
+<div class="modal fade" id="notaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="flex-grow-1 me-2">
+                    <input type="text" id="notaTitulo" class="form-control form-control-sm fw-semibold" maxlength="120"
+                        placeholder="Nombre de la nota (si lo dejas vacío usa la moto)">
+                    <div class="small text-muted mt-1" id="notaEstadoGuardado">&nbsp;</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-2">
+                    <div class="col-12 col-md-5">
+                        <label class="form-label small text-muted mb-1">Cliente</label>
+                        <div class="d-flex gap-1">
+                            <div class="form-control form-control-sm bg-light text-truncate" id="notaClienteNombre" style="line-height:1.9;">Consumidor Final</div>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnNotaCliente"><i class="bi bi-person-plus"></i></button>
+                        </div>
+                    </div>
+                    <div class="col-4 col-md-2"><label class="form-label small text-muted mb-1">Marca</label><input type="text" id="notaMotoMarca" class="form-control form-control-sm" maxlength="60"></div>
+                    <div class="col-4 col-md-3"><label class="form-label small text-muted mb-1">Modelo</label><input type="text" id="notaMotoModelo" class="form-control form-control-sm" maxlength="60"></div>
+                    <div class="col-4 col-md-2"><label class="form-label small text-muted mb-1">Color</label><input type="text" id="notaMotoColor" class="form-control form-control-sm" maxlength="40"></div>
+                </div>
+                <div id="notaClienteBuscar" class="mb-2 d-none">
+                    <input type="text" id="notaClienteInput" class="form-control form-control-sm" placeholder="Buscar cliente por nombre o identificación…" autocomplete="off">
+                    <div id="notaClienteRes" class="mt-1" style="max-height:180px;overflow-y:auto;"></div>
+                </div>
+
+                <ul class="nav nav-pills nav-fill mb-2" id="notaTabs">
+                    <li class="nav-item"><button type="button" class="nav-link active py-1" data-modo="product"><i class="bi bi-box-seam"></i> Repuestos</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1" data-modo="service"><i class="bi bi-tools"></i> Servicios</button></li>
+                </ul>
+                <div id="notaTecnicoWrap" class="mb-2 d-none">
+                    <select id="notaTecnico" class="form-select form-select-sm"><option value="">Técnico que hará el servicio…</option></select>
+                </div>
+                <input type="text" id="notaBuscar" class="form-control mb-2" placeholder="Buscar repuesto por nombre o código…" autocomplete="off">
+                <div id="notaResultados" class="d-grid gap-1 mb-3" style="max-height:230px;overflow-y:auto;"></div>
+
+                <div class="fw-semibold small text-muted text-uppercase mb-1">En esta nota</div>
+                <div id="notaLineas"></div>
+            </div>
+            <div class="modal-footer d-flex flex-wrap gap-2 justify-content-between">
+                <div>
+                    <div class="small text-muted">Total aprox. (se recalcula en el POS)</div>
+                    <div class="fs-4 fw-bold text-success" id="notaTotal">$0.00</div>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-danger" id="btnNotaDescartar"><i class="bi bi-trash"></i> Descartar</button>
+                    <button type="button" class="btn btn-primary" id="btnNotaTrasladar" style="min-height:44px;"><i class="bi bi-arrow-right-circle"></i> Trasladar al POS</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Modal de Confirmación de Venta -->
@@ -2970,6 +3068,7 @@
             discount_amount: discountTotal,
             total_amount: total,
             order_id: selectedOrderIdElement ? selectedOrderIdElement.value || null : null,
+            nota_id: window.__notaCobrando || null,
             imprimir: selectedPrintType !== 'none',
             tipo_impresion: selectedPrintType === 'ticket' ? 'ticket' : 'factura',
             moto_marca: (document.getElementById('motoMarca')?.value || '').trim(),
@@ -3102,6 +3201,7 @@
     }
 
     function resetPOS() {
+        if (window.notasAlReiniciarPOS) window.notasAlReiniciarPOS();
         cart = [];
         clearOrderLink();
         selectedPrintType = 'none';
@@ -4342,6 +4442,324 @@
     // Si hay un modal abierto no tapa nada
     document.addEventListener('show.bs.modal', () => bar.classList.add('oculta'));
     document.addEventListener('hidden.bs.modal', () => { if (!document.querySelector('.modal.show')) bar.classList.remove('oculta'); });
+})();
+</script>
+
+<script>
+/* ===================== NOTAS DE VENTA (burbujas) =====================
+   Cada burbuja es una cuenta abierta con su moto, cliente y lista de repuestos/servicios.
+   No factura ni descuenta stock: al "Trasladar al POS" pasa al carrito y se cobra con las reglas normales. */
+(function () {
+    const modalEl = document.getElementById('notaModal');
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+    const $ = (id) => document.getElementById(id);
+    const jsonHdr = () => ({ 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() });
+    const money = (n) => '$' + Number(n || 0).toFixed(2);
+
+    let nota = null;            // nota abierta en el modal
+    let modo = 'product';       // product | service
+    let guardarTimer = null, buscarTimer = null, guardando = false, pendiente = false;
+
+    async function api(url, opts) {
+        const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.success === false) throw new Error(d.message || 'No se pudo completar la operación');
+        return d;
+    }
+
+    // ---------- Burbujas ----------
+    async function cargarBurbujas() {
+        try {
+            const d = await api('/ventas/api/notas/');
+            const cont = $('notasBurbujas');
+            if (!d.notas.length) { cont.innerHTML = '<span class="nota-vacia">Sin notas abiertas. Toca “Nueva” para crear una.</span>'; return; }
+            cont.innerHTML = d.notas.map(n => `
+                <button type="button" class="nota-burbuja ${n.estado === 'TRASLADADA' ? 'en-pos' : ''}" data-id="${n.id}" data-estado="${n.estado}">
+                    <span class="nb-nombre">${n.estado === 'TRASLADADA' ? '<i class="bi bi-hourglass-split"></i> ' : ''}${escapeHtml(n.nombre)}</span>
+                    <span class="nb-meta">${n.items} ${n.items === 1 ? 'ítem' : 'ítems'} · ${money(n.total)}${n.estado === 'TRASLADADA' ? ' · en el POS' : ''}</span>
+                </button>`).join('');
+        } catch (e) { /* sin conexión: se deja lo que hay */ }
+    }
+
+    $('notasBurbujas').addEventListener('click', async (e) => {
+        const b = e.target.closest('.nota-burbuja');
+        if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.estado === 'TRASLADADA') {
+            if (!confirm('Esta nota ya se trasladó al POS y aún no se cobra. ¿Volver a abrirla como nota?\n(Si todavía está en el carrito, quítala de ahí para no cobrarla dos veces.)')) return;
+            try { await api(`/ventas/api/notas/${id}/estado/`, { method: 'POST', headers: jsonHdr(), body: JSON.stringify({ estado: 'ABIERTA' }) }); }
+            catch (err) { showToast(err.message, 'error'); return; }
+            if (String(window.__notaCobrando) === String(id)) window.__notaCobrando = null;
+        }
+        abrir(id);
+    });
+
+    $('btnNotaNueva').addEventListener('click', async () => {
+        try {
+            const d = await api('/ventas/api/notas/crear/', { method: 'POST', headers: jsonHdr(), body: '{}' });
+            await cargarBurbujas();
+            abrir(d.nota.id, d.nota);
+        } catch (e) { showToast(e.message, 'error'); }
+    });
+
+    // ---------- Modal ----------
+    async function abrir(id, datos) {
+        try {
+            nota = datos || (await api(`/ventas/api/notas/${id}/`)).nota;
+        } catch (e) { showToast(e.message, 'error'); return; }
+        $('notaTitulo').value = nota.titulo || '';
+        $('notaMotoMarca').value = nota.moto_marca || '';
+        $('notaMotoModelo').value = nota.moto_modelo || '';
+        $('notaMotoColor').value = nota.moto_color || '';
+        $('notaClienteNombre').textContent = nota.cliente || 'Consumidor Final';
+        $('notaClienteBuscar').classList.add('d-none');
+        $('notaBuscar').value = '';
+        $('notaResultados').innerHTML = '';
+        $('notaEstadoGuardado').innerHTML = '&nbsp;';
+        cambiarModo('product');
+        pintarLineas();
+        modal.show();
+        setTimeout(() => $('notaBuscar').focus(), 350);
+    }
+
+    function lineasTotal() {
+        return (nota.lineas || []).reduce((t, l) => t + Number(l.price || 0) * Number(l.quantity || 1), 0);
+    }
+
+    function pintarLineas() {
+        const cont = $('notaLineas');
+        const ls = nota.lineas || [];
+        if (!ls.length) cont.innerHTML = '<div class="text-muted small py-3 text-center">Todavía no hay nada. Busca un repuesto arriba y tócalo para agregarlo.</div>';
+        else cont.innerHTML = ls.map((l, i) => `
+            <div class="nota-linea">
+                <div class="nl-nombre">${l.type === 'service' ? '<i class="bi bi-tools text-primary"></i> ' : ''}${escapeHtml(l.name)}
+                    <small>${escapeHtml(l.code || '')} · ${money(l.price)} c/u${l.technician_name ? ' · Téc.: ' + escapeHtml(l.technician_name) : ''}</small></div>
+                <div class="nl-qty"><button type="button" data-a="menos" data-i="${i}">−</button><b>${l.quantity}</b><button type="button" data-a="mas" data-i="${i}">+</button></div>
+                <div class="nl-total">${money(Number(l.price) * Number(l.quantity))}</div>
+                <button type="button" class="nl-x" data-a="quitar" data-i="${i}" title="Quitar"><i class="bi bi-x"></i></button>
+            </div>`).join('');
+        $('notaTotal').textContent = money(lineasTotal());
+    }
+
+    $('notaLineas').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-a]');
+        if (!b) return;
+        const i = +b.dataset.i, l = nota.lineas[i];
+        if (!l) return;
+        if (b.dataset.a === 'mas') l.quantity = Math.min(999, l.quantity + 1);
+        if (b.dataset.a === 'menos') l.quantity = Math.max(1, l.quantity - 1);
+        if (b.dataset.a === 'quitar') nota.lineas.splice(i, 1);
+        pintarLineas(); programarGuardado();
+    });
+
+    // ---------- Búsqueda de repuestos / servicios ----------
+    function cambiarModo(m) {
+        modo = m;
+        document.querySelectorAll('#notaTabs .nav-link').forEach(b => b.classList.toggle('active', b.dataset.modo === m));
+        $('notaTecnicoWrap').classList.toggle('d-none', m !== 'service');
+        $('notaBuscar').placeholder = m === 'product' ? 'Buscar repuesto por nombre o código…' : 'Buscar servicio…';
+        if (m === 'service') {
+            const sel = $('notaTecnico');
+            const actual = sel.value;
+            sel.innerHTML = '<option value="">Técnico que hará el servicio…</option>' +
+                (typeof technicians !== 'undefined' ? technicians : []).map(t => `<option value="${t.id}">${escapeHtml(t.nombre)}</option>`).join('');
+            sel.value = actual;
+        }
+        $('notaResultados').innerHTML = '';
+        if ($('notaBuscar').value.trim()) buscar();
+    }
+    $('notaTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (b) cambiarModo(b.dataset.modo); });
+
+    function buscar() {
+        const q = $('notaBuscar').value.trim();
+        const cont = $('notaResultados');
+        if (q.length < 2) { cont.innerHTML = ''; return; }
+        const url = modo === 'product' ? `/ventas/api/productos/?q=${encodeURIComponent(q)}&limit=12`
+                                       : `/ventas/api/servicios/?q=${encodeURIComponent(q)}`;
+        fetch(url, { credentials: 'same-origin' }).then(r => r.json()).then(d => {
+            if (q !== $('notaBuscar').value.trim()) return;      // llegó tarde: ya se escribió otra cosa
+            const lista = modo === 'product' ? (d.productos || []) : (d.servicios || []);
+            if (!lista.length) { cont.innerHTML = '<div class="text-muted small text-center py-2">No se encontró nada.</div>'; return; }
+            cont.innerHTML = lista.slice(0, 15).map((x, i) => modo === 'product' ? `
+                <div class="nota-res" data-i="${i}">
+                    <div class="d-flex justify-content-between gap-2"><b class="small">${escapeHtml(x.nombre)}</b><span class="text-success fw-semibold">${money(x.precio)}</span></div>
+                    <div class="small text-muted">${escapeHtml(x.codigo)} · Stock: <span class="${x.stock <= 0 ? 'text-danger' : ''}">${x.stock}</span></div>
+                </div>` : `
+                <div class="nota-res" data-i="${i}">
+                    <div class="d-flex justify-content-between gap-2"><b class="small">${escapeHtml(x.nombre)}</b><span class="text-success fw-semibold">${money(x.precio_total)}</span></div>
+                    <div class="small text-muted">${escapeHtml(x.codigo || '')}${x.incluye_iva ? ' · + IVA' : ''}</div>
+                </div>`).join('');
+            cont._datos = lista;
+        }).catch(() => { cont.innerHTML = '<div class="text-danger small text-center py-2">No se pudo buscar.</div>'; });
+    }
+    $('notaBuscar').addEventListener('input', () => { clearTimeout(buscarTimer); buscarTimer = setTimeout(buscar, 250); });
+
+    $('notaResultados').addEventListener('click', (e) => {
+        const r = e.target.closest('.nota-res');
+        if (!r) return;
+        const x = ($('notaResultados')._datos || [])[+r.dataset.i];
+        if (!x) return;
+        if (modo === 'product') {
+            if (x.stock <= 0) { showToast('Sin stock disponible: ' + x.nombre, 'warning'); return; }
+            const ya = nota.lineas.find(l => l.type === 'product' && l.id === x.id);
+            if (ya) ya.quantity = Math.min(999, ya.quantity + 1);
+            else nota.lineas.push({ type: 'product', id: x.id, code: x.codigo, name: x.nombre, price: x.precio, quantity: 1,
+                incluye_iva: x.incluye_iva, es_editable: !!x.es_editable, category: x.categoria || '' });
+        } else {
+            const tid = $('notaTecnico').value;
+            if (!tid) { showToast('Elige primero el técnico que hará el servicio', 'warning'); $('notaTecnico').focus(); return; }
+            if (x.es_personalizable) { showToast('Los servicios editables se agregan directo en el POS (piden PIN).', 'warning'); return; }
+            const tec = (typeof technicians !== 'undefined' ? technicians : []).find(t => String(t.id) === String(tid));
+            nota.lineas.push({ type: 'service', id: x.id, code: x.codigo, name: x.nombre, price: x.precio_total, quantity: 1,
+                incluye_iva: !!x.incluye_iva, es_personalizable: false, technician_id: Number(tid), technician_name: tec ? tec.nombre : null });
+        }
+        pintarLineas(); programarGuardado();
+        $('notaBuscar').value = ''; $('notaResultados').innerHTML = ''; $('notaBuscar').focus();
+    });
+
+    // ---------- Cliente ----------
+    $('btnNotaCliente').addEventListener('click', () => {
+        $('notaClienteBuscar').classList.toggle('d-none');
+        if (!$('notaClienteBuscar').classList.contains('d-none')) $('notaClienteInput').focus();
+    });
+    let cliTimer = null;
+    $('notaClienteInput').addEventListener('input', () => {
+        clearTimeout(cliTimer);
+        cliTimer = setTimeout(() => {
+            const q = $('notaClienteInput').value.trim();
+            if (q.length < 2) { $('notaClienteRes').innerHTML = ''; return; }
+            fetch(`/ventas/api/clientes/?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => r.json()).then(d => {
+                const cs = (d.clientes || []).slice(0, 8);
+                $('notaClienteRes').innerHTML = cs.length ? cs.map((c, i) =>
+                    `<div class="nota-res mb-1" data-i="${i}"><b class="small">${escapeHtml(c.nombre_completo)}</b> <span class="small text-muted">${escapeHtml(c.identificacion)}</span></div>`).join('')
+                    : '<div class="text-muted small py-1">No se encontró.</div>';
+                $('notaClienteRes')._datos = cs;
+            });
+        }, 250);
+    });
+    $('notaClienteRes').addEventListener('click', (e) => {
+        const r = e.target.closest('.nota-res');
+        const c = r && ($('notaClienteRes')._datos || [])[+r.dataset.i];
+        if (!c) return;
+        nota.cliente_id = c.id; nota.cliente = c.nombre_completo; nota.cliente_identificacion = c.identificacion;
+        $('notaClienteNombre').textContent = c.nombre_completo;
+        $('notaClienteBuscar').classList.add('d-none'); $('notaClienteInput').value = ''; $('notaClienteRes').innerHTML = '';
+        programarGuardado();
+    });
+
+    // ---------- Guardado automático ----------
+    ['notaTitulo', 'notaMotoMarca', 'notaMotoModelo', 'notaMotoColor'].forEach(id => $(id).addEventListener('input', programarGuardado));
+
+    function programarGuardado() {
+        $('notaEstadoGuardado').textContent = 'Guardando…';
+        clearTimeout(guardarTimer);
+        guardarTimer = setTimeout(guardar, 500);
+    }
+
+    function cuerpoNota() {
+        return {
+            titulo: $('notaTitulo').value, moto_marca: $('notaMotoMarca').value, moto_modelo: $('notaMotoModelo').value,
+            moto_color: $('notaMotoColor').value, cliente_id: nota.cliente_id || null,
+            cliente_nombre: nota.cliente || '', cliente_identificacion: nota.cliente_identificacion || '', lineas: nota.lineas
+        };
+    }
+
+    async function guardar() {
+        if (!nota) return;
+        if (guardando) { pendiente = true; return; }
+        guardando = true;
+        try {
+            await api(`/ventas/api/notas/${nota.id}/guardar/`, { method: 'POST', headers: jsonHdr(), body: JSON.stringify(cuerpoNota()) });
+            $('notaEstadoGuardado').innerHTML = '<span class="text-success"><i class="bi bi-check2"></i> Guardado</span>';
+        } catch (e) {
+            $('notaEstadoGuardado').innerHTML = '<span class="text-danger">No se pudo guardar: ' + escapeHtml(e.message) + '</span>';
+        }
+        guardando = false;
+        if (pendiente) { pendiente = false; guardar(); }
+    }
+
+    async function guardarYEsperar() {
+        clearTimeout(guardarTimer);
+        while (guardando) await new Promise(r => setTimeout(r, 80));
+        await guardar();
+    }
+
+    modalEl.addEventListener('hidden.bs.modal', async () => { if (nota) { await guardarYEsperar(); } nota = null; cargarBurbujas(); });
+
+    // ---------- Descartar ----------
+    $('btnNotaDescartar').addEventListener('click', async () => {
+        if (!nota) return;
+        const n = nota.lineas.length;
+        if (!confirm(n ? `Esta nota tiene ${n} línea(s). ¿Descartarla definitivamente?` : '¿Descartar esta nota vacía?')) return;
+        try {
+            await api(`/ventas/api/notas/${nota.id}/estado/`, { method: 'POST', headers: jsonHdr(), body: JSON.stringify({ estado: 'DESCARTADA' }) });
+            nota = null; modal.hide(); showToast('Nota descartada', 'info');
+        } catch (e) { showToast(e.message, 'error'); }
+    });
+
+    // ---------- Trasladar al POS ----------
+    async function trasladar() {
+        if (!nota) return;
+        if (!nota.lineas.length) { showToast('La nota está vacía', 'warning'); return; }
+        if (cart.length && !confirm('El carrito del POS tiene artículos. Si trasladas esta nota se reemplazará el carrito actual. ¿Continuar?')) return;
+        const btn = $('btnNotaTrasladar'); btn.disabled = true;
+        try {
+            await guardarYEsperar();
+            const avisos = [];
+            const nuevas = [];
+            for (const l of nota.lineas) {
+                const it = Object.assign({}, l);
+                try {
+                    if (l.type === 'product') {
+                        const d = await (await fetch(`/ventas/api/buscar-producto/?codigo=${encodeURIComponent(l.code)}`, { credentials: 'same-origin' })).json();
+                        if (d.success && d.producto) {
+                            const p = d.producto;
+                            if (Math.abs(Number(p.precio) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(p.precio)}`);
+                            it.id = p.id; it.code = p.codigo; it.name = p.nombre; it.price = p.precio; it.stock = p.stock;
+                            it.incluye_iva = p.incluye_iva; it.es_editable = !!p.es_editable; it.category = p.categoria || l.category;
+                            if (p.stock <= 0) { avisos.push(`${l.name}: sin stock, no se trasladó`); continue; }
+                            if (it.quantity > p.stock) { avisos.push(`${l.name}: solo hay ${p.stock} en stock`); it.quantity = Math.floor(p.stock); }
+                        } else { avisos.push(`${l.name}: no se pudo verificar el precio`); it.stock = 9999; }
+                    } else {
+                        const d = await (await fetch(`/ventas/api/servicios/?q=${encodeURIComponent(l.code || l.name)}`, { credentials: 'same-origin' })).json();
+                        const sv = (d.servicios || []).find(x => x.id === l.id);
+                        if (sv) {
+                            if (Math.abs(Number(sv.precio_total) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(sv.precio_total)}`);
+                            it.price = sv.precio_total; it.incluye_iva = !!sv.incluye_iva; it.es_personalizable = !!sv.es_personalizable;
+                        } else avisos.push(`${l.name}: no se pudo verificar el precio`);
+                    }
+                } catch (err) { avisos.push(`${l.name}: no se pudo verificar el precio`); if (l.type === 'product') it.stock = 9999; }
+                nuevas.push(it);
+            }
+            if (!nuevas.length) { showToast('No hay nada que trasladar', 'warning'); btn.disabled = false; return; }
+
+            await api(`/ventas/api/notas/${nota.id}/estado/`, { method: 'POST', headers: jsonHdr(), body: JSON.stringify({ estado: 'TRASLADADA' }) });
+
+            // Mismo armado que usa el POS para agregar al carrito
+            cart = [];
+            if (typeof clearOrderLink === 'function') clearOrderLink();
+            nuevas.forEach(it => cart.push(Object.assign({}, it, { descuento_porcentaje: 0,
+                technician_id: it.type === 'service' ? it.technician_id : null,
+                technician_name: it.type === 'service' ? it.technician_name : null })));
+            if (nota.cliente_id) selectCustomer(nota.cliente_id, nota.cliente, nota.cliente_identificacion || '');
+            [['motoMarca', 'notaMotoMarca'], ['motoModelo', 'notaMotoModelo'], ['motoColor', 'notaMotoColor']].forEach(([a, b]) => { const e = $(a); if (e) e.value = $(b).value; });
+            window.__notaCobrando = nota.id;
+            updateCartDisplay(); updateCartCount(); updateTotals(); enableCheckoutIfReady();
+
+            nota = null; modal.hide();
+            showToast('Nota trasladada al POS. Elige el método de pago y cobra.', 'success');
+            if (avisos.length) setTimeout(() => alert('Revisa estos cambios respecto a la nota:\n\n• ' + avisos.join('\n• ')), 400);
+        } catch (e) { showToast(e.message, 'error'); }
+        btn.disabled = false;
+    }
+    $('btnNotaTrasladar').addEventListener('click', trasladar);
+
+    // Al terminar una venta (o vaciar el POS) se suelta la nota y se refrescan las burbujas
+    window.notasAlReiniciarPOS = function () { window.__notaCobrando = null; setTimeout(cargarBurbujas, 600); };
+
+    cargarBurbujas();
+    setInterval(() => { if (!document.hidden && !nota) cargarBurbujas(); }, 30000);   // otras cajas/dispositivos
 })();
 </script>
 {% endblock %}

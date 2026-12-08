@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import auditoria_views
+from . import notas_views
 
 app_name = 'ventas'
 
@@ -10,6 +11,12 @@ urlpatterns = [
     path('pos/', views.punto_venta, name='pos'),
     path('auditoria/', auditoria_views.auditoria_ventas, name='auditoria_ventas'),
     path('pos/procesar/', views.api_procesar_venta_pos, name='api_procesar_venta_pos'),
+    # Notas de venta (burbujas del POS)
+    path('api/notas/', notas_views.api_notas_lista, name='api_notas_lista'),
+    path('api/notas/crear/', notas_views.api_nota_crear, name='api_nota_crear'),
+    path('api/notas/<int:nota_id>/', notas_views.api_nota_detalle, name='api_nota_detalle'),
+    path('api/notas/<int:nota_id>/guardar/', notas_views.api_nota_guardar, name='api_nota_guardar'),
+    path('api/notas/<int:nota_id>/estado/', notas_views.api_nota_estado, name='api_nota_estado'),
     path('pos/orden/<int:orden_id>/', views.pos_con_orden, name='pos_con_orden'),
 
     # ========== GESTIÓN DE VENTAS ==========

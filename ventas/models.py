@@ -473,3 +473,68 @@ class DetalleDevolucion(models.Model):
     def save(self, *args, **kwargs):
         self.subtotal = self.cantidad * self.precio_unitario
         super().save(*args, **kwargs)
+
+
+class NotaVenta(models.Model):
+    """Nota abierta ("burbuja" del POS): cuenta de un cliente que va pidiendo servicios y repuestos.
+
+    No factura ni descuenta stock: solo guarda lo pedido. Al "trasladar al POS" las líneas pasan
+    al carrito y se cobran con las reglas normales del POS (los precios se recalculan entonces).
+    """
+    ESTADO_ABIERTA = 'ABIERTA'
+    ESTADO_TRASLADADA = 'TRASLADADA'
+    ESTADO_COBRADA = 'COBRADA'
+    ESTADO_DESCARTADA = 'DESCARTADA'
+    ESTADO_CHOICES = [
+        (ESTADO_ABIERTA, 'Abierta'),
+        (ESTADO_TRASLADADA, 'Trasladada al POS'),
+        (ESTADO_COBRADA, 'Cobrada'),
+        (ESTADO_DESCARTADA, 'Descartada'),
+    ]
+
+    titulo = models.CharField(max_length=120, blank=True, default='',
+                              help_text='Nombre de la burbuja (si se deja vacío se arma con la moto)')
+    cliente = models.ForeignKey(Cliente, on_delete=models.SET_NULL, null=True, blank=True, related_name='notas_venta')
+    cliente_nombre = models.CharField(max_length=200, blank=True, default='')
+    cliente_identificacion = models.CharField(max_length=30, blank=True, default='')
+    moto_marca = models.CharField(max_length=60, blank=True, default='')
+    moto_modelo = models.CharField(max_length=60, blank=True, default='')
+    moto_color = models.CharField(max_length=40, blank=True, default='')
+    # Líneas: [{"type": "product"|"service", "id", "code", "name", "price", "quantity",
+    #           "incluye_iva", "technician_id", "technician_name", ...}]
+    lineas = models.JSONField(default=list, blank=True)
+    estado = models.CharField(max_length=12, choices=ESTADO_CHOICES, default=ESTADO_ABIERTA, db_index=True)
+    usuario = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, related_name='notas_venta')
+    venta = models.ForeignKey(Venta, on_delete=models.SET_NULL, null=True, blank=True, related_name='notas_origen')
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _('Nota de venta')
+        verbose_name_plural = _('Notas de venta')
+        ordering = ['creado_en']
+
+    def __str__(self):
+        return f"Nota #{self.pk} {self.nombre_corto}"
+
+    @property
+    def nombre_corto(self):
+        if self.titulo:
+            return self.titulo
+        moto = ' '.join(x for x in (self.moto_marca, self.moto_modelo, self.moto_color) if x)
+        return moto or f'Nota {self.pk}'
+
+    @property
+    def cantidad_items(self):
+        return sum(int(l.get('quantity') or 1) for l in (self.lineas or []))
+
+    @property
+    def total_referencial(self):
+        """Suma de precios guardados (referencial: al trasladar al POS se recalcula)."""
+        t = Decimal('0')
+        for l in (self.lineas or []):
+            try:
+                t += Decimal(str(l.get('price') or 0)) * int(l.get('quantity') or 1)
+            except Exception:
+                pass
+        return t.quantize(Decimal('0.01'))

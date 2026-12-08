@@ -1200,7 +1200,18 @@ def api_procesar_venta_pos_mejorado(request):
             moto_modelo=(data.get('moto_modelo') or (orden.moto_modelo if orden else '') or '').strip()[:60],
             moto_color=(data.get('moto_color') or (orden.moto_color if orden else '') or '').strip()[:40],
         )
-        
+
+        # Si la venta viene de una nota (burbuja del POS), queda marcada como cobrada y enlazada a esta venta
+        if data.get('nota_id'):
+            try:
+                from .models import NotaVenta
+                NotaVenta.objects.filter(
+                    pk=int(data['nota_id']),
+                    estado__in=[NotaVenta.ESTADO_ABIERTA, NotaVenta.ESTADO_TRASLADADA],
+                ).update(estado=NotaVenta.ESTADO_COBRADA, venta=venta)
+            except (TypeError, ValueError):
+                pass
+
         # Procesar items de la venta
         for item in data['items']:
             if orden and item.get('from_order'):
