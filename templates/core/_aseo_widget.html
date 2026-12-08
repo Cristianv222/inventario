@@ -1,0 +1,54 @@
+<style>
+.aseo-w{background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:16px;padding:14px 16px;margin:0 0 16px;color:var(--text,#0f172a)}
+.aseo-w .aw-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.aseo-w .aw-ico{width:38px;height:38px;border-radius:12px;background:rgba(14,165,233,.15);color:#0ea5e9;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex:none}
+.aseo-w .aw-tit{font-weight:700;line-height:1.2}
+.aseo-w .aw-sub{font-size:.8rem;color:var(--text-muted,#64748b)}
+.aseo-w .aw-sp{flex:1}
+.aseo-w .aw-btn{border:0;border-radius:10px;padding:7px 12px;font-weight:600;font-size:.85rem;background:#16a34a;color:#fff;text-decoration:none;cursor:pointer}
+.aseo-w .aw-btn.sec{background:transparent;color:inherit;border:1px solid var(--border,#e2e8f0)}
+.aseo-w .aw-dias{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px}
+.aseo-w .aw-d{border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:6px 4px;text-align:center;font-size:.75rem;min-width:0}
+.aseo-w .aw-d b{display:block;font-size:.7rem;text-transform:uppercase;color:var(--text-muted,#64748b)}
+.aseo-w .aw-d span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.aseo-w .aw-d.hoy{border-color:#0ea5e9;box-shadow:0 0 0 2px rgba(14,165,233,.25)}
+.aseo-w .aw-d.ok{background:rgba(22,163,74,.12)}
+.aseo-w .aw-d.mal{background:rgba(220,38,38,.12)}
+.aseo-w .aw-d.yo span{color:#0ea5e9}
+@media(max-width:575px){.aseo-w .aw-dias{grid-template-columns:repeat(3,1fr)}}
+</style>
+<div class="aseo-w">
+  <div class="aw-top">
+    <div class="aw-ico">🧹</div>
+    <div>
+      {% if aseo.turno_hoy %}
+        <div class="aw-tit">Aseo de hoy: {% if aseo.es_mi_turno_hoy %}¡te toca a ti!{% else %}{{ aseo.turno_hoy.asignado.nombre }} {{ aseo.turno_hoy.asignado.apellido }}{% endif %}
+          {% if aseo.turno_hoy.estado == 'HECHO' %}<span style="color:#16a34a"> · ✓ hecho</span>{% endif %}</div>
+        <div class="aw-sub">{% if aseo.turno_hoy.estado == 'HECHO' %}Lo registró {{ aseo.turno_hoy.hecho_por.nombre }}{% else %}Pendiente{% endif %}</div>
+      {% elif aseo.mio_pendiente %}
+        <div class="aw-tit">Hoy no hay aseo</div>
+        <div class="aw-sub">Tu próximo turno: {{ aseo.mio_pendiente.fecha|date:"l d/m" }}</div>
+      {% else %}
+        <div class="aw-tit">Aseo del baño</div>
+        <div class="aw-sub">{% if aseo.semana %}Hoy no hay turno{% else %}Aún no hay sorteo{% endif %}</div>
+      {% endif %}
+    </div>
+    <div class="aw-sp"></div>
+    {% if aseo.puede_marcar and aseo.turno_hoy and aseo.turno_hoy.estado != 'HECHO' %}
+      <form method="post" action="{% url 'core:aseo_marcar' aseo.turno_hoy.pk %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button class="aw-btn" type="submit">✓ Marcar como hecho</button>
+      </form>
+    {% endif %}
+    <a class="aw-btn sec" href="{% url 'core:aseo' %}">{% if aseo.es_admin %}Gestionar{% else %}Ver todo{% endif %}</a>
+  </div>
+  {% if aseo.semana %}
+  <div class="aw-dias">
+    {% for t in aseo.semana %}
+      <div class="aw-d {% if t.fecha == aseo.hoy %}hoy{% endif %} {% if t.estado == 'HECHO' %}ok{% elif t.estado == 'NO_HECHO' %}mal{% endif %} {% if t.asignado_id == user.pk %}yo{% endif %}">
+        <b>{{ t.fecha|date:"D d" }}</b><span>{{ t.asignado.nombre }}</span>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

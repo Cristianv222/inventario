@@ -164,3 +164,64 @@ class ParametroSistema(models.Model):
     
     def __str__(self):
         return f"{self.nombre}: {self.valor}"
+
+# ============================================================
+# ASEO DEL BAÑO — rol rotativo con sorteo justo
+# ============================================================
+from django.conf import settings as _settings
+
+
+class AseoParticipante(models.Model):
+    """Persona que entra al sorteo del aseo. La elige el administrador."""
+    usuario = models.OneToOneField(_settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='aseo_participante')
+    activo = models.BooleanField(default=True)
+    carga_inicial = models.PositiveIntegerField(
+        default=0,
+        help_text='Turnos que se le cuentan al entrar, para no deberle el pasado a quien llega después.')
+    agregado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Participante del aseo'
+        verbose_name_plural = 'Participantes del aseo'
+
+    def __str__(self):
+        return str(self.usuario)
+
+
+class AseoSorteo(models.Model):
+    """Registro inalterable de cada sorteo: qué ciclo cubrió, quién lo lanzó y entre quiénes."""
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    creado_por = models.ForeignKey(_settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    creado_en = models.DateTimeField(auto_now_add=True)
+    participantes = models.JSONField(default=list, help_text='Quiénes entraron y cuánta carga llevaba cada uno.')
+    intentos = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['-fecha_inicio']
+        verbose_name = 'Sorteo de aseo'
+        verbose_name_plural = 'Sorteos de aseo'
+
+    def __str__(self):
+        return f'Aseo {self.fecha_inicio:%d/%m} – {self.fecha_fin:%d/%m/%Y}'
+
+
+class AseoTurno(models.Model):
+    PENDIENTE, HECHO, NO_HECHO = 'PENDIENTE', 'HECHO', 'NO_HECHO'
+    ESTADOS = [(PENDIENTE, 'Pendiente'), (HECHO, 'Hecho'), (NO_HECHO, 'No se hizo')]
+
+    sorteo = models.ForeignKey(AseoSorteo, on_delete=models.CASCADE, related_name='turnos')
+    fecha = models.DateField(unique=True)
+    asignado = models.ForeignKey(_settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='aseo_turnos')
+    estado = models.CharField(max_length=10, choices=ESTADOS, default=PENDIENTE)
+    hecho_por = models.ForeignKey(_settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='aseo_hechos')
+    hecho_en = models.DateTimeField(null=True, blank=True)
+    nota = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['fecha']
+        verbose_name = 'Turno de aseo'
+        verbose_name_plural = 'Turnos de aseo'
+
+    def __str__(self):
+        return f'{self.fecha:%d/%m/%Y} · {self.asignado}'

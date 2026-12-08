@@ -114,6 +114,11 @@ def dashboard(request):
         'total_facturas':   total_facturas,
         'total_usuarios':   total_usuarios,
     }
+    try:
+        from . import aseo as _aseo
+        context['aseo'] = _aseo.resumen(request.user)
+    except Exception:   # nunca tumbar el dashboard por esto (p. ej. migración pendiente)
+        context['aseo'] = None
 
     # PROCESAMIENTO DE CUMPLEAÑOS
     today = timezone.now().date()

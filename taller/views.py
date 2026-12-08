@@ -2286,7 +2286,14 @@ def panel_tecnico(request, seccion='calculadora'):
             ranking = _ranking_tecnicos(inicio, fin, dia=dia if (dia and inicio <= dia <= fin) else None, yo=tecnico)
             ranking['etiqueta'] = None
 
+    try:
+        from core import aseo as _aseo
+        aseo_resumen = _aseo.resumen(request.user)
+    except Exception:
+        aseo_resumen = None
+
     return render(request, template_name, {
+        'aseo': aseo_resumen,
         'seccion': seccion,
         'trabajos_count': contar_trabajos(tecnico),
         'trabajos_payload': payload_trabajos(tecnico) if seccion == 'trabajos' else None,

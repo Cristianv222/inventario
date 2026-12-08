@@ -935,6 +935,7 @@
 
   <!-- Contenido de la Pantalla Activa -->
   <main class="screen-box">
+    {% if aseo %}{% include 'core/_aseo_widget.html' %}{% endif %}
     {% block panel_content %}{% endblock %}
   </main>
 </div>

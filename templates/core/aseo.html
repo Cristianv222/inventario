@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Aseo del baño{% endblock %}
+{% block extra_css %}
+<style>
+.ac{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:16px}
+.ac h2{font-size:1.05rem;font-weight:700;margin-bottom:12px}
+.est{font-size:.72rem;padding:2px 8px;border-radius:99px;font-weight:600}
+.est.PENDIENTE{background:#e0f2fe;color:#0369a1}.est.HECHO{background:#dcfce7;color:#166534}.est.NO_HECHO{background:#fee2e2;color:#991b1b}
+</style>
+{% endblock %}
+{% block content %}
+<div class="container-fluid py-3" style="max-width:1000px">
+  <h1 class="h4 fw-bold mb-1">🧹 Aseo del baño</h1>
+  <p class="text-muted small">Ciclos de 2 semanas (lunes a sábado). Cada persona hace los mismos días y se sortea cuáles. Lo sorteado no se puede cambiar.</p>
+
+  <div class="ac">
+    <h2>Calendario</h2>
+    {% if turnos %}
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Día</th><th>Le toca a</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+      {% for t in turnos %}
+        <tr {% if t.fecha == hoy %}class="table-info"{% endif %}>
+          <td>{{ t.fecha|date:"D d/m" }}</td>
+          <td>{{ t.asignado.nombre }} {{ t.asignado.apellido }}{% if t.hecho_por and t.hecho_por_id != t.asignado_id %} <small class="text-muted">(lo cubrió {{ t.hecho_por.nombre }})</small>{% endif %}</td>
+          <td><span class="est {{ t.estado }}">{{ t.get_estado_display }}</span>{% if t.nota %} <small class="text-muted">{{ t.nota }}</small>{% endif %}</td>
+          <td class="text-end">
+            {% if t.estado == 'PENDIENTE' and t.fecha <= hoy %}
+              {% if puede_marcar %}
+              <form method="post" action="{% url 'core:aseo_marcar' t.pk %}" class="d-inline-flex gap-1">{% csrf_token %}
+                {% if puede_marcar %}
+                <select name="cubrio" class="form-select form-select-sm" style="width:auto"><option value="">Lo hizo {{ t.asignado.nombre }}</option>
+                  {% for f in filas %}{% if f.p.usuario_id != t.asignado_id %}<option value="{{ f.p.usuario_id }}">Lo cubrió {{ f.p.usuario.nombre }}</option>{% endif %}{% endfor %}
+                </select>{% endif %}
+                <button class="btn btn-success btn-sm" name="accion" value="hecho">Hecho</button>
+                {% if puede_marcar %}<button class="btn btn-outline-danger btn-sm" name="accion" value="no_hecho" onclick="return confirm('¿Marcar que NO se hizo? Le cuenta a quien le tocaba.')">No se hizo</button>{% endif %}
+              </form>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% else %}<p class="text-muted mb-0">Todavía no hay turnos. {% if es_admin %}Agrega participantes y lanza el primer sorteo.{% endif %}</p>{% endif %}
+  </div>
+
+  <div class="ac">
+    <h2>Participantes</h2>
+    {% if filas %}
+    <div class="table-responsive"><table class="table table-sm align-middle">
+      <thead><tr><th>Persona</th><th class="text-center">Hizo</th><th class="text-center">No hizo</th><th class="text-center">Carga total</th><th>Próximo turno</th><th></th></tr></thead>
+      <tbody>{% for f in filas %}
+        <tr><td>{{ f.p.usuario.nombre }} {{ f.p.usuario.apellido }}</td><td class="text-center">{{ f.hechos }}</td><td class="text-center">{{ f.fallados }}</td>
+          <td class="text-center">{{ f.carga }}</td><td>{% if f.proximo %}{{ f.proximo.fecha|date:"D d/m" }}{% else %}—{% endif %}</td>
+          <td class="text-end">{% if es_admin %}<form method="post" action="{% url 'core:aseo_quitar' f.p.usuario_id %}" onsubmit="return confirm('¿Sacar a esta persona del sorteo? Sus turnos pendientes se reparten entre los demás.')">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm">Quitar</button></form>{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+    <p class="text-muted small">“Carga total” es lo que cuenta para repartir parejo: quien lleva menos recibe los días sobrantes primero. Quien entra nuevo arranca con el promedio del grupo.</p>
+    {% else %}<p class="text-muted">Nadie en el sorteo todavía.</p>{% endif %}
+
+    {% if es_admin %}
+    <form method="post" action="{% url 'core:aseo_agregar' %}" class="mt-3">{% csrf_token %}
+      <label class="form-label fw-semibold">Agregar personas al sorteo</label>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        {% for u in candidatos %}
+        <label class="btn btn-outline-primary btn-sm mb-0"><input type="checkbox" name="usuarios" value="{{ u.pk }}" class="me-1">{{ u.nombre }} {{ u.apellido }}</label>
+        {% empty %}<span class="text-muted small">Todos los usuarios activos ya están en el sorteo.</span>{% endfor %}
+      </div>
+      {% if candidatos %}<button class="btn btn-primary btn-sm">Agregar seleccionados</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  {% if es_admin %}
+  <div class="ac">
+    <h2>Sorteo</h2>
+    <p class="mb-2">Próximo ciclo: <b>{{ proximo_ciclo|date:"l d/m" }}</b> al <b>{{ proximo_fin|date:"l d/m/Y" }}</b> ({{ filas|length }} participante{{ filas|length|pluralize }}).</p>
+    <form method="post" action="{% url 'core:aseo_sortear' %}" onsubmit="return confirm('Se sortea el ciclo completo y queda fijo. ¿Continuar?')">{% csrf_token %}
+      <label class="form-label small mb-1">Empezar a contar desde (los días anteriores no se sortean ni cuentan para nadie)</label>
+      <input type="date" name="desde" value="{{ desde_sugerida|date:'Y-m-d' }}" class="form-control mb-2" style="max-width:220px" required>
+      <button class="btn btn-success" {% if not filas %}disabled{% endif %}><i class="fas fa-random"></i> Sortear próximo ciclo</button>
+    </form>
+    {% if sorteos %}<hr><h3 class="h6">Historial de sorteos</h3>
+    <ul class="small mb-0">{% for s in sorteos %}<li>{{ s }} — lanzado por {{ s.creado_por|default:"—" }} el {{ s.creado_en|date:"d/m/Y H:i" }} · {{ s.participantes|length }} participantes</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

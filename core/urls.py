@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, aseo_views
 
 app_name = 'core'
 
@@ -7,6 +7,13 @@ urlpatterns = [
 
     # ── Dashboard ─────────────────────────────────────────────
     path('', views.dashboard, name='dashboard'),
+
+    # ── Aseo del baño ─────────────────────────────────────────
+    path('aseo/', aseo_views.aseo_panel, name='aseo'),
+    path('aseo/agregar/', aseo_views.aseo_agregar, name='aseo_agregar'),
+    path('aseo/quitar/<int:usuario_id>/', aseo_views.aseo_quitar, name='aseo_quitar'),
+    path('aseo/sortear/', aseo_views.aseo_sortear, name='aseo_sortear'),
+    path('aseo/turno/<int:turno_id>/marcar/', aseo_views.aseo_marcar, name='aseo_marcar'),
 
     # ── Sucursales — Vistas HTML ──────────────────────────────
     path('sucursales/', views.SucursalListView.as_view(), name='sucursales_lista'),
