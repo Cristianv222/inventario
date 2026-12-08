@@ -663,13 +663,15 @@
                 </a>
             </li>
 
+            {% if request.user.is_staff or request.user.is_superuser %}
             <li class="navbar-item-horizontal">
-                <a href="{% url 'reportes:dashboard' %}"
-                    class="navbar-link-horizontal {% if active_page == 'reportes' %}active{% endif %}">
+                <a href="{% url 'finanzas:dashboard' %}"
+                    class="navbar-link-horizontal {% if active_page == 'erp' or active_page == 'reportes' %}active{% endif %}">
                     <i class="fas fa-chart-line"></i>
-                    <span>Reportes</span>
+                    <span>ERP</span>
                 </a>
             </li>
+            {% endif %}
 
             {% if request.user.is_staff or request.user.is_superuser %}
             <li class="navbar-item-horizontal">
@@ -703,10 +705,6 @@
                         <span>Permisos</span>
                     </a>
                     <div class="navbar-divider"></div>
-                    <a href="{% url 'finanzas:dashboard' %}" class="navbar-dropdown-link">
-                        <i class="fas fa-chart-line"></i>
-                        <span>ERP Finanzas</span>
-                    </a>
                     <a href="{% url 'core:sucursales_lista' %}"
                         class="navbar-dropdown-link {% if active_page == 'sucursales' %}active{% endif %}">
                         <i class="fas fa-building"></i>
@@ -922,14 +920,16 @@
                 </a>
             </li>
 
+            {% if request.user.is_staff or request.user.is_superuser %}
             <li class="mobile-sidebar-item">
-                <a href="{% url 'reportes:dashboard' %}"
-                    class="mobile-sidebar-link {% if active_page == 'reportes' %}active{% endif %}"
+                <a href="{% url 'finanzas:dashboard' %}"
+                    class="mobile-sidebar-link {% if active_page == 'erp' or active_page == 'reportes' %}active{% endif %}"
                     onclick="handleMobileSidebarClick(event)">
                     <i class="fas fa-chart-line"></i>
-                    <span>Reportes</span>
+                    <span>ERP</span>
                 </a>
             </li>
+            {% endif %}
 
             {% if request.user.is_staff or request.user.is_superuser %}
             <div class="mobile-sidebar-title">Administración</div>
@@ -975,14 +975,6 @@
                     onclick="handleMobileSidebarClick(event)">
                     <i class="fas fa-key"></i>
                     <span>Permisos</span>
-                </a>
-            </li>
-
-            <li class="mobile-sidebar-item">
-                <a href="{% url 'finanzas:dashboard' %}" class="mobile-sidebar-link"
-                    onclick="handleMobileSidebarClick(event)">
-                    <i class="fas fa-chart-line"></i>
-                    <span>ERP Finanzas</span>
                 </a>
             </li>
 

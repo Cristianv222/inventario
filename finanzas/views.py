@@ -120,26 +120,90 @@ def _num(v):
 
 
 # --------------------------------------------------------------------------- #
-# Dashboard
+# Dashboard (Panel General ERP)
 # --------------------------------------------------------------------------- #
 @login_required
 def dashboard(request):
+    from decimal import Decimal as D
     ini, fin = _rango(request)
+
+    # --- KPIs contables (finanzas) ---
     er = rc.estado_resultados(ini, fin)
     bg = rc.balance_general(fin)
     fc = rc.flujo_caja(ini, fin)
+
+    # --- KPIs operativos (reportes) ---
+    hoy = timezone.localdate()
+    _op = {}
+    try:
+        from django.db.models import Sum as _Sum, Count as _Count
+        from ventas.models import Venta
+        ventas_hoy_qs = Venta.objects.filter(
+            fecha_hora__date=hoy, estado='COMPLETADA')
+        _op['ventas_hoy'] = ventas_hoy_qs.aggregate(t=_Sum('total'))['t'] or D('0')
+        _op['qty_ventas_hoy'] = ventas_hoy_qs.count()
+        _op['efectivo_hoy'] = ventas_hoy_qs.filter(tipo_pago='EFECTIVO').aggregate(
+            t=_Sum('total'))['t'] or D('0')
+        _op['tarjeta_hoy'] = ventas_hoy_qs.filter(tipo_pago='TARJETA').aggregate(
+            t=_Sum('total'))['t'] or D('0')
+
+        import calendar as _cal
+        ini_mes = hoy.replace(day=1)
+        fin_mes = hoy.replace(day=_cal.monthrange(hoy.year, hoy.month)[1])
+        _op['ventas_mes'] = Venta.objects.filter(
+            fecha_hora__date__range=[ini_mes, fin_mes],
+            estado='COMPLETADA').aggregate(t=_Sum('total'))['t'] or D('0')
+    except Exception:
+        _op.setdefault('ventas_hoy', D('0'))
+        _op.setdefault('qty_ventas_hoy', 0)
+        _op.setdefault('efectivo_hoy', D('0'))
+        _op.setdefault('tarjeta_hoy', D('0'))
+        _op.setdefault('ventas_mes', D('0'))
+
+    try:
+        from reportes.models import GastoDiario, CierreDiario
+        from django.db.models import Sum as _Sum
+        _op['gastos_hoy'] = GastoDiario.objects.filter(
+            fecha=hoy, aprobado=True).aggregate(t=_Sum('monto'))['t'] or D('0')
+        _op['gastos_pendientes'] = GastoDiario.objects.filter(aprobado=False).count()
+        cierre = CierreDiario.objects.filter(fecha=hoy).first()
+        _op['caja_cerrada'] = cierre.cerrado if cierre else False
+        _op['caja_total'] = cierre.total_calculado if cierre else D('0')
+    except Exception:
+        _op.setdefault('gastos_hoy', D('0'))
+        _op.setdefault('gastos_pendientes', 0)
+        _op.setdefault('caja_cerrada', False)
+        _op.setdefault('caja_total', D('0'))
+
+    try:
+        from taller.models import OrdenTrabajo
+        from django.db.models import Sum as _Sum
+        _op['ordenes_abiertas'] = OrdenTrabajo.objects.filter(
+            estado__in=['PENDIENTE', 'EN_PROCESO']).count()
+        _op['taller_hoy'] = OrdenTrabajo.objects.filter(
+            estado__in=['COMPLETADO', 'ENTREGADO'],
+            fecha_completado__date=hoy).aggregate(
+            t=_Sum('precio_total'))['t'] or D('0')
+    except Exception:
+        _op.setdefault('ordenes_abiertas', 0)
+        _op.setdefault('taller_hoy', D('0'))
+
     ctx = {
-        'titulo': 'Finanzas · ERP',
+        'titulo': 'Panel ERP',
         'num_cuentas': CuentaContable.objects.filter(activa=True).count(),
         'num_asientos': AsientoContable.objects.filter(
             estado=AsientoContable.ESTADO_MAYORIZADO).count(),
         'periodos_abiertos': PeriodoContable.objects.filter(cerrado=False).count(),
+        # contabilidad
         'total_ingresos': er['total_ingresos'],
-        'total_gastos': er['total_gastos'] + er['total_costos'],
+        'total_gastos_cont': er['total_gastos'] + er['total_costos'],
         'utilidad_neta': er['utilidad_neta'],
         'total_activo': bg['total_activo'],
-        'saldo_caja': fc['saldo_final'],
+        'saldo_caja_cont': fc['saldo_final'],
         'balance_cuadra': bg['cuadra'],
+        # operativos
+        **_op,
+        'hoy': hoy,
         **_ctx_rango(request, ini, fin),
     }
     return render(request, 'finanzas/dashboard.html', ctx)

@@ -45,13 +45,11 @@ class RoleMiddleware:
             '/taller/tecnicos/': ['view_tecnico'],
             '/taller/servicios/': ['view_servicio'],
             
-            # Reportes
-            '/reportes/': ['view_cierrediario', 'view_gastodiario', 'view_resumenmensual'],
-            '/reportes/caja/': ['view_cierrediario', 'add_cierrediario', 'change_cierrediario'],
-            '/reportes/gastos/': ['view_gastodiario', 'add_gastodiario', 'change_gastodiario'],
-            '/reportes/estadisticas/': ['view_resumenmensual'],
-            '/reportes/inventario/': ['view_cierrediario', 'view_resumenmensual'],
-            '/reportes/ventas/': ['view_cierrediario', 'view_resumenmensual'],
+            # Reportes — solo administradores
+            '/reportes/': 'ADMIN_ONLY',
+
+            # ERP Finanzas — solo administradores
+            '/finanzas/': 'ADMIN_ONLY',
         }
     
     def __call__(self, request):
