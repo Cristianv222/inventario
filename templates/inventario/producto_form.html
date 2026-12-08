@@ -519,12 +519,12 @@
                 <!-- Botones de navegación -->
                 <div class="row mt-4 pt-3 border-top">
                     <div class="col-12">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center wizard-nav">
                             <button type="button" class="btn btn-outline-secondary" id="btn-prev">
                                 <i class="fas fa-arrow-left me-1"></i> Anterior
                             </button>
                             <small class="text-muted">Paso <span id="current-step">1</span> de 4</small>
-                            <div>
+                            <div class="wizard-nav-next">
                                 <button type="button" class="btn btn-primary" id="btn-next">
                                     Siguiente <i class="fas fa-arrow-right ms-1"></i>
                                 </button>
@@ -1050,6 +1050,32 @@ $(document).ready(function () {
         border-color: #0d6efd !important;
         background-color: #f1f5f9 !important;
         box-shadow: 0 4px 12px rgba(13, 110, 253, 0.1);
+    }
+
+    /* ===== CELULAR: formulario de producto ===== */
+    @media (max-width: 767.98px) {
+        .wizard-progress { padding: .25rem 0; }
+        .wizard-step-circle { width: 34px; height: 34px; border-width: 2px; font-size: .9rem; }
+        .wizard-step-label { font-size: .62rem; margin-top: .3rem; text-align: center; max-width: 64px; line-height: 1.1; }
+        .wizard-step-line { margin: 0 .2rem; top: -12px; }
+        /* Evita que el iPhone/Android haga zoom al tocar un campo */
+        .form-control, .form-select { font-size: 16px; min-height: 44px; }
+        textarea.form-control { min-height: 88px; }
+        /* Botones Anterior / Siguiente / Guardar siempre a la vista, abajo */
+        .wizard-nav {
+            position: sticky; bottom: 0; z-index: 20;
+            background: #fff; padding: .6rem .5rem; margin: 0 -.5rem;
+            border-top: 1px solid rgba(0,0,0,.12);
+            box-shadow: 0 -4px 10px rgba(0,0,0,.06);
+            gap: .5rem;
+        }
+        .wizard-nav > small { display: none; }
+        .wizard-nav .btn { min-height: 48px; font-size: 1rem; }
+        #btn-prev { flex: 0 0 auto; }
+        .wizard-nav-next { flex: 1 1 auto; display: flex; }
+        .wizard-nav-next .btn { flex: 1 1 auto; }
+        .image-drop-zone { min-height: 130px; }
+        .container-fluid { padding-left: .5rem; padding-right: .5rem; }
     }
 </style>
 

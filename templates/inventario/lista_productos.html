@@ -67,7 +67,7 @@
 
 <!-- Estadísticas -->
 <div class="row mb-4">
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -83,7 +83,7 @@
         </div>
     </div>
 
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -99,7 +99,7 @@
         </div>
     </div>
 
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -115,7 +115,7 @@
         </div>
     </div>
 
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -131,7 +131,7 @@
         </div>
     </div>
 
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -147,7 +147,7 @@
         </div>
     </div>
 
-    <div class="col-xl-2 col-lg-4 col-md-6 mb-3">
+    <div class="col-xl-2 col-lg-4 col-md-4 col-6 mb-3">
         <div class="card border-0 shadow-sm h-100 border-primary border-2">
             <div class="card-body">
                 <p class="text-muted mb-2 small">Acciones Rápidas</p>
@@ -256,7 +256,7 @@
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0 tabla-productos">
                 <thead class="table-light">
                     <tr>
                         <th width="10%">Código</th>
@@ -279,10 +279,10 @@
                     {% else %}
                     <tr>
                     {% endif %}
-                        <td>
+                        <td class="c-cod">
                             <code class="bg-light px-2 py-1 rounded">{{ producto.codigo_unico }}</code>
                         </td>
-                        <td>
+                        <td class="c-img">
                             {% if producto.imagen %}
                             <img src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}" class="img-thumbnail"
                                 style="width: 50px; height: 50px; object-fit: cover;">
@@ -290,7 +290,7 @@
                             <span class="text-muted small"><i class="fas fa-image fa-2x opacity-25"></i></span>
                             {% endif %}
                         </td>
-                        <td>
+                        <td class="c-nom">
                             <div>
                                 <div class="fw-semibold text-dark">{{ producto.nombre }}</div>
                                 {% if producto.descripcion %}
@@ -298,20 +298,20 @@
                                 {% endif %}
                             </div>
                         </td>
-                        <td>
+                        <td class="c-cat">
                             <span class="badge bg-success text-white">
                                 {{ producto.categoria.nombre }}
                             </span>
                         </td>
-                        <td>
+                        <td class="c-mar">
                             <span class="badge bg-info text-white">
                                 {{ producto.marca.nombre }}
                             </span>
                         </td>
-                        <td class="text-end">
+                        <td class="c-pre text-end">
                             <strong class="text-success fw-bold">${{ producto.precio_venta|floatformat:2 }}</strong>
                         </td>
-                        <td class="text-center">
+                        <td class="c-stk text-center">
                             {% if producto.stock_actual == 0 %}
                             <span class="badge bg-danger text-white">
                                 <i class="fas fa-times me-1"></i>{{ producto.stock_actual }}
@@ -326,7 +326,7 @@
                             </span>
                             {% endif %}
                         </td>
-                        <td class="text-center">
+                        <td class="c-est text-center">
                             {% if producto.activo %}
                             <span class="badge bg-success text-white">
                                 <i class="fas fa-check me-1"></i>Activo
@@ -337,7 +337,7 @@
                             </span>
                             {% endif %}
                         </td>
-                        <td>
+                        <td class="c-acc">
                             <div class="btn-group btn-group-sm" role="group">
                                 <a href="{% url 'inventario:detalle_producto' producto.id %}"
                                     class="btn btn-info text-white" title="Ver detalles" data-bs-toggle="tooltip">
@@ -804,6 +804,36 @@
 
     .table tr:hover {
         transform: scale(1.002);
+    }
+
+    /* ===== LISTA DE PRODUCTOS EN CELULAR: cada fila pasa a ser una tarjeta ===== */
+    @media (max-width: 767.98px) {
+        .tabla-productos thead { display: none; }
+        .tabla-productos, .tabla-productos tbody { display: block; width: 100%; }
+        .tabla-productos tbody tr {
+            display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem;
+            padding: .85rem; margin-bottom: .75rem;
+            border: 1px solid rgba(0,0,0,.1); border-radius: .75rem;
+            background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.06);
+        }
+        .tabla-productos tbody tr.table-danger { background: #fff1f1; }
+        .tabla-productos tbody tr.table-warning { background: #fff9e6; }
+        .tabla-productos tbody td { display: block; border: 0 !important; padding: 0 !important; width: auto; background: transparent; }
+        .tabla-productos .c-img { order: 1; }
+        .tabla-productos .c-img img { width: 56px !important; height: 56px !important; }
+        .tabla-productos .c-nom { order: 2; flex: 1 1 calc(100% - 72px); min-width: 0; }
+        .tabla-productos .c-nom .fw-semibold { font-size: 1rem; line-height: 1.25; }
+        .tabla-productos .c-nom small { display: none !important; }
+        .tabla-productos .c-cod { order: 3; }
+        .tabla-productos .c-pre { order: 4; margin-left: auto; font-size: 1.1rem; }
+        .tabla-productos .c-stk { order: 5; }
+        .tabla-productos .c-est { order: 6; }
+        .tabla-productos .c-cat { order: 7; }
+        .tabla-productos .c-mar { order: 8; }
+        .tabla-productos .c-acc { order: 9; flex: 1 1 100%; margin-top: .25rem; }
+        .tabla-productos .c-acc .btn-group { display: flex; width: 100%; }
+        .tabla-productos .c-acc .btn { flex: 1 1 0; min-height: 44px; font-size: 1.05rem; }
+        .tabla-productos tbody tr td[colspan] { flex: 1 1 100%; }
     }
 </style>
 

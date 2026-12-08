@@ -7,6 +7,50 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+import os
+from functools import lru_cache
+from django.conf import settings
+
+
+@lru_cache(maxsize=8)
+def _logo_zpl_graphic(alto_dots):
+    """Convierte el logo de la tienda a un gráfico ZPL (^GFA) en blanco y negro.
+
+    Devuelve (ancho_dots, comando_gfa) o None si no se puede (la etiqueta cae al nombre en texto).
+    El logo es blanco sobre transparente: se usa la transparencia como tinta para que salga negro.
+    """
+    try:
+        from PIL import Image
+        base = getattr(settings, 'BASE_DIR', '.')
+        ruta = None
+        for candidato in ('static/logo_vp.png', 'static/img/logo_vp.png'):
+            c = os.path.join(str(base), candidato)
+            if os.path.exists(c):
+                ruta = c
+                break
+        if not ruta:
+            return None
+        img = Image.open(ruta).convert('RGBA')
+        alfa = img.split()[3]
+        caja = alfa.point(lambda v: 255 if v > 40 else 0).getbbox()
+        if not caja:
+            return None
+        alfa = alfa.crop(caja)
+        ancho = max(8, int(alfa.width * alto_dots / alfa.height))
+        ancho -= ancho % 8                      # ZPL exige múltiplos de 8 puntos de ancho
+        ancho = max(ancho, 8)
+        alfa = alfa.resize((ancho, alto_dots), Image.LANCZOS)
+        bn = alfa.point(lambda v: 0 if v > 90 else 255).convert('1')   # 0 = tinta (negro)
+        bytes_fila = ancho // 8
+        datos = bytes(b ^ 0xFF for b in bn.tobytes())                  # en ZPL 1 = tinta
+        total = bytes_fila * alto_dots
+        return ancho, f"^GFA,{total},{total},{bytes_fila},{datos.hex().upper()}"
+    except Exception:
+        logger.exception('No se pudo preparar el logo para la etiqueta')
+        return None
+
+
+
 class LabelPrinter:
     """Servicio para imprimir etiquetas de códigos de barras"""
     
@@ -44,15 +88,22 @@ class LabelPrinter:
 
         zpl = ["^XA", "^CI28", f"^PW{pw}", f"^LL{ll}"]
 
-        # 1. EMPRESA centrada arriba con ^FB (Field Block centrado)
-        zpl.append(f"^FO0,5^A0N,22,20^FB{pw},1,0,C,0^FD{empresa}^FS")
+        # 1. LOGO centrado arriba (si no se puede cargar, el nombre de la empresa en texto)
+        logo_alto = 44
+        logo = _logo_zpl_graphic(logo_alto)
+        if logo:
+            logo_ancho, gfa = logo
+            logo_x = max(0, (pw - logo_ancho) // 2)
+            zpl.append(f"^FO{logo_x},4{gfa}^FS")
+        else:
+            zpl.append(f"^FO0,8^A0N,26,24^FB{pw},1,0,C,0^FD{empresa}^FS")
 
-        # 2. PRECIO arriba derecha
-        zpl.append(f"^FO0,5^A0N,28,26^FB{pw},1,0,R,0^FD{precio}  ^FS")
+        # 2. PRECIO debajo del logo, a la derecha (más abajo que antes)
+        zpl.append(f"^FO0,54^A0N,30,28^FB{pw - 8},1,0,R,0^FD{precio}^FS")
 
         # 3. CODIGO DE BARRAS centrado
-        bar_h = 55
-        bar_y = 35
+        bar_h = 50
+        bar_y = 90
         # CODE128: ~11 modulos por char x 2 dots = 22 dots/char + overhead
         bar_w = len(codigo) * 22 + 60
         bar_x = max(0, (pw - bar_w) // 2)
