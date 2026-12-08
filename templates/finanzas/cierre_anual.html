@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Cierre Anual · Finanzas{% endblock %}
+
+{% block extra_css %}
+<style>
+:root { --fz-blue:#2563eb; --fz-line:#e2e8f0; --fz-muted:#64748b; --fz-ink:#0f172a; }
+.fz-wrap { max-width:800px; margin:1.5rem auto; padding:0 1rem; }
+.fz-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem; }
+.fz-back { color:var(--fz-muted); text-decoration:none; font-size:.85rem; }
+.fz-back:hover { color:var(--fz-blue); }
+.fz-head h1 { font-size:1.5rem; margin:.2rem 0 0; }
+.fz-sub { color:var(--fz-muted); font-size:.9rem; }
+.fz-card { background:#fff; border:1px solid var(--fz-line); border-radius:12px; overflow:hidden; margin-bottom:1.25rem; }
+.fz-card-head { padding:.85rem 1.1rem; border-bottom:1px solid var(--fz-line); font-weight:700; background:#eff6ff; color:#1d4ed8; }
+.fz-table { width:100%; border-collapse:collapse; font-size:.88rem; }
+.fz-table th, .fz-table td { padding:.6rem .9rem; border-bottom:1px solid var(--fz-line); }
+.fz-table th { background:#f8fafc; font-size:.72rem; text-transform:uppercase; color:var(--fz-muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fz-wrap">
+  <div class="fz-head">
+    <div>
+      <a href="{% url 'finanzas:dashboard' %}" class="fz-back">← ERP Finanzas</a>
+      <h1>Cierre Anual</h1>
+      <div class="fz-sub">Genera el asiento de cierre que salda las cuentas de resultado del año.</div>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+    <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}success{% endif %} alert-dismissible fade show" role="alert">
+      {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="fz-card">
+    <div class="fz-card-head">Generar cierre anual</div>
+    <div class="p-4">
+      <div class="alert alert-warning small mb-4">
+        <strong>Importante:</strong> El cierre anual salda todas las cuentas de Ingresos, Costos y Gastos
+        del año seleccionado contra la cuenta <em>Utilidad del Ejercicio</em>.
+        Solo puede realizarse una vez por año. Verifica que todos los períodos del año estén cerrados antes de continuar.
+      </div>
+      <form method="post" class="d-flex gap-3 align-items-end">
+        {% csrf_token %}
+        <div>
+          <label class="form-label fw-bold small">Año a cerrar</label>
+          <input type="number" name="anio" class="form-control" value="{{ anio_anterior }}"
+                 min="2020" max="{{ anio_actual }}" style="width:120px" required>
+        </div>
+        <button type="submit" class="btn btn-danger fw-bold"
+                onclick="return confirm('¿Generar el asiento de cierre anual? Esta operación no se puede deshacer.')">
+          <i class="fas fa-calendar-check me-1"></i>Generar cierre anual
+        </button>
+      </form>
+    </div>
+  </div>
+
+  {% if cierres %}
+  <div class="fz-card">
+    <div class="fz-card-head">Cierres registrados</div>
+    <table class="fz-table">
+      <thead>
+        <tr><th>Año</th><th>Asiento</th><th>Fecha</th><th>Estado</th></tr>
+      </thead>
+      <tbody>
+        {% for c in cierres %}
+        <tr>
+          <td class="fw-bold">{{ c.referencia_id }}</td>
+          <td>{{ c.numero }}</td>
+          <td>{{ c.fecha }}</td>
+          <td><span class="badge bg-primary">{{ c.get_estado_display }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

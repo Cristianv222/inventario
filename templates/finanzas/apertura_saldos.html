@@ -1,0 +1,94 @@
+{% extends 'finanzas/_reporte_base.html' %}
+{% load humanize %}
+
+{% block filtros_extra %}{% endblock %}
+
+{% block content %}
+<div class="fz-wrap">
+  <div class="fz-head">
+    <div>
+      <a href="{% url 'finanzas:dashboard' %}" class="fz-back">← ERP Finanzas</a>
+      <h1>Asiento de Apertura</h1>
+      <div class="fz-sub">Registra los saldos iniciales para comenzar el período contable.</div>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+    <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}success{% endif %} alert-dismissible fade show mb-3" role="alert">
+      {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  {% endif %}
+
+  {% if asientos_apertura %}
+  <div class="fz-card mb-4">
+    <div class="fz-card-head">Aperturas registradas</div>
+    <table class="fz-table">
+      <thead><tr><th>Asiento</th><th>Fecha</th><th>Estado</th><th class="num">Total Debe</th></tr></thead>
+      <tbody>
+        {% for a in asientos_apertura %}
+        <tr>
+          <td>{{ a.numero }}</td>
+          <td>{{ a.fecha }}</td>
+          <td><span class="badge bg-success">{{ a.get_estado_display }}</span></td>
+          <td class="num">${{ a.total_debe|floatformat:2|intcomma }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="fz-card">
+    <div class="fz-card-head">Nuevo asiento de apertura</div>
+    <div class="p-3">
+      <form method="post" id="formApertura">
+        {% csrf_token %}
+        <div class="row g-3 mb-4">
+          <div class="col-md-4">
+            <label class="form-label fw-bold small">Fecha de apertura</label>
+            <input type="date" name="fecha" class="form-control" value="{{ hoy }}" required>
+          </div>
+          <div class="col-md-8 d-flex align-items-end">
+            <div class="text-muted small">
+              La diferencia entre activos y pasivos+patrimonio se absorbe automáticamente en la cuenta de Capital.
+            </div>
+          </div>
+        </div>
+
+        {% for grupo in grupos %}
+        <h6 class="fw-bold text-primary mb-2 mt-3">{{ grupo.label }}</h6>
+        <div class="table-responsive mb-3">
+          <table class="fz-table">
+            <thead>
+              <tr><th>Código</th><th>Cuenta</th><th class="num" style="width:200px">Saldo inicial ($)</th></tr>
+            </thead>
+            <tbody>
+              {% for c in grupo.cuentas %}
+              <tr>
+                <td class="text-muted small">{{ c.codigo }}</td>
+                <td>{{ c.nombre }}</td>
+                <td class="num">
+                  <input type="number" name="saldo_{{ c.id }}" step="0.01" min="0"
+                         class="form-control form-control-sm text-end"
+                         placeholder="0.00" style="max-width:160px;margin-left:auto">
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endfor %}
+
+        <div class="d-flex gap-2 mt-4">
+          <button type="submit" class="btn btn-primary fw-bold">
+            <i class="fas fa-check-circle me-1"></i>Generar asiento de apertura
+          </button>
+          <a href="{% url 'finanzas:dashboard' %}" class="btn btn-outline-secondary">Cancelar</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

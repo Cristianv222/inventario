@@ -702,6 +702,11 @@
                         <i class="fas fa-key"></i>
                         <span>Permisos</span>
                     </a>
+                    <div class="navbar-divider"></div>
+                    <a href="{% url 'finanzas:dashboard' %}" class="navbar-dropdown-link">
+                        <i class="fas fa-chart-line"></i>
+                        <span>ERP Finanzas</span>
+                    </a>
                     <a href="{% url 'core:sucursales_lista' %}"
                         class="navbar-dropdown-link {% if active_page == 'sucursales' %}active{% endif %}">
                         <i class="fas fa-building"></i>
@@ -970,6 +975,14 @@
                     onclick="handleMobileSidebarClick(event)">
                     <i class="fas fa-key"></i>
                     <span>Permisos</span>
+                </a>
+            </li>
+
+            <li class="mobile-sidebar-item">
+                <a href="{% url 'finanzas:dashboard' %}" class="mobile-sidebar-link"
+                    onclick="handleMobileSidebarClick(event)">
+                    <i class="fas fa-chart-line"></i>
+                    <span>ERP Finanzas</span>
                 </a>
             </li>
 

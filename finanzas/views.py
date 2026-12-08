@@ -6,15 +6,18 @@ Todo lo que se muestra se calcula de forma determinista en
 finanzas.services.reportes_contables. La IA no interviene en ninguna cifra.
 """
 import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
-from django.shortcuts import render
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .models import AsientoContable, CuentaContable, PeriodoContable
+from .services import contabilidad as cont
 from .services import reportes_contables as rc
 
 
@@ -315,3 +318,159 @@ def flujo_caja(request):
         return _excel_response(f'flujo_caja_{ini}_{fin}', 'Flujo de Caja',
                                encabezados, filas, totales)
     return render(request, 'finanzas/flujo_caja.html', ctx)
+
+
+# --------------------------------------------------------------------------- #
+# 6) Asiento de apertura
+# --------------------------------------------------------------------------- #
+@login_required
+def apertura_saldos(request):
+    """Formulario para ingresar saldos iniciales y generar el asiento de apertura."""
+    cuentas = CuentaContable.objects.filter(es_movimiento=True, activa=True).order_by('codigo')
+
+    if request.method == 'POST':
+        fecha_str = request.POST.get('fecha')
+        try:
+            fecha = datetime.datetime.strptime(fecha_str, '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            messages.error(request, 'Fecha inválida.')
+            return redirect('finanzas:apertura_saldos')
+
+        saldos = {}
+        for c in cuentas:
+            val = request.POST.get(f'saldo_{c.id}', '').strip()
+            if val:
+                try:
+                    monto = Decimal(val.replace(',', '.'))
+                    if monto > 0:
+                        saldos[c.codigo] = monto
+                except InvalidOperation:
+                    pass
+
+        if not saldos:
+            messages.error(request, 'Debes ingresar al menos un saldo inicial.')
+            return redirect('finanzas:apertura_saldos')
+
+        try:
+            asiento = cont.generar_asiento_apertura(
+                fecha=fecha, saldos=saldos, usuario=request.user,
+            )
+            messages.success(request, f'Asiento de apertura {asiento.numero} generado exitosamente.')
+        except cont.ErrorContable as e:
+            messages.error(request, str(e))
+        return redirect('finanzas:apertura_saldos')
+
+    # Agrupar cuentas por tipo para el formulario
+    tipos_orden = [
+        (CuentaContable.TIPO_ACTIVO, 'Activos'),
+        (CuentaContable.TIPO_PASIVO, 'Pasivos'),
+        (CuentaContable.TIPO_PATRIMONIO, 'Patrimonio'),
+    ]
+    grupos = []
+    for tipo, label in tipos_orden:
+        lista = [c for c in cuentas if c.tipo == tipo]
+        if lista:
+            grupos.append({'label': label, 'cuentas': lista})
+
+    asientos_apertura = AsientoContable.objects.filter(
+        origen=AsientoContable.ORIGEN_APERTURA,
+    ).exclude(estado=AsientoContable.ESTADO_ANULADO).order_by('-fecha')
+
+    return render(request, 'finanzas/apertura_saldos.html', {
+        'titulo': 'Asiento de Apertura',
+        'grupos': grupos,
+        'asientos_apertura': asientos_apertura,
+        'hoy': timezone.localdate().isoformat(),
+    })
+
+
+# --------------------------------------------------------------------------- #
+# 7) Gestión de períodos (cierre mensual)
+# --------------------------------------------------------------------------- #
+@login_required
+def gestion_periodos(request):
+    """Lista de períodos con acciones de cierre/reapertura."""
+    # Generar lista de los últimos 24 meses + los existentes
+    hoy = timezone.localdate()
+    periodos_db = {(p.anio, p.mes): p for p in PeriodoContable.objects.all()}
+    periodos = []
+    for i in range(24):
+        mes = hoy.month - i
+        anio = hoy.year
+        while mes <= 0:
+            mes += 12
+            anio -= 1
+        p = periodos_db.get((anio, mes))
+        periodos.append({
+            'anio': anio, 'mes': mes,
+            'label': datetime.date(anio, mes, 1).strftime('%B %Y').capitalize(),
+            'cerrado': p.cerrado if p else False,
+            'fecha_cierre': p.fecha_cierre if p else None,
+            'cerrado_por': p.cerrado_por if p else None,
+        })
+
+    return render(request, 'finanzas/gestion_periodos.html', {
+        'titulo': 'Períodos Contables',
+        'periodos': periodos,
+    })
+
+
+@login_required
+@require_POST
+def cerrar_periodo_view(request):
+    anio = int(request.POST.get('anio', 0))
+    mes = int(request.POST.get('mes', 0))
+    if not (anio and mes):
+        messages.error(request, 'Período inválido.')
+        return redirect('finanzas:gestion_periodos')
+    try:
+        cont.cerrar_periodo(anio, mes, usuario=request.user)
+        messages.success(request, f'Período {anio}-{mes:02d} cerrado.')
+    except Exception as e:
+        messages.error(request, str(e))
+    return redirect('finanzas:gestion_periodos')
+
+
+@login_required
+@require_POST
+def reabrir_periodo_view(request):
+    anio = int(request.POST.get('anio', 0))
+    mes = int(request.POST.get('mes', 0))
+    if not (anio and mes):
+        messages.error(request, 'Período inválido.')
+        return redirect('finanzas:gestion_periodos')
+    cont.reabrir_periodo(anio, mes)
+    messages.success(request, f'Período {anio}-{mes:02d} reabierto.')
+    return redirect('finanzas:gestion_periodos')
+
+
+# --------------------------------------------------------------------------- #
+# 8) Cierre anual
+# --------------------------------------------------------------------------- #
+@login_required
+def cierre_anual(request):
+    """Genera el asiento de cierre anual (salda cuentas de resultado)."""
+    if request.method == 'POST':
+        try:
+            anio = int(request.POST.get('anio', 0))
+        except ValueError:
+            messages.error(request, 'Año inválido.')
+            return redirect('finanzas:cierre_anual')
+        try:
+            asiento = cont.asiento_cierre_anual(anio, usuario=request.user)
+            messages.success(request, f'Cierre anual {anio} generado: asiento {asiento.numero}.')
+        except cont.ErrorContable as e:
+            messages.error(request, str(e))
+        return redirect('finanzas:cierre_anual')
+
+    hoy = timezone.localdate()
+    cierres = AsientoContable.objects.filter(
+        referencia_tipo='CIERRE_ANUAL',
+    ).exclude(estado=AsientoContable.ESTADO_ANULADO).order_by('-referencia_id')
+
+    return render(request, 'finanzas/cierre_anual.html', {
+        'titulo': 'Cierre Anual',
+        'anio_actual': hoy.year,
+        'anio_anterior': hoy.year - 1,
+        'cierres': cierres,
+    })

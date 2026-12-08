@@ -72,5 +72,18 @@
       <div class="ic">✍️</div><div class="t">Asientos contables</div>
       <div class="d">Registro y auditoría de asientos (admin Django).</div></a>
   </div>
+
+  <h2 style="font-size:1.1rem;font-weight:700;margin:1.75rem 0 .75rem;color:var(--fz-muted)">Operaciones contables</h2>
+  <div class="fz-grid">
+    <a class="fz-link" href="{% url 'finanzas:apertura_saldos' %}">
+      <div class="ic">🏁</div><div class="t">Asiento de Apertura</div>
+      <div class="d">Registra saldos iniciales para comenzar el período contable.</div></a>
+    <a class="fz-link" href="{% url 'finanzas:gestion_periodos' %}">
+      <div class="ic">📅</div><div class="t">Períodos Contables</div>
+      <div class="d">Cierra meses para bloquear nuevos asientos en ese período.</div></a>
+    <a class="fz-link" href="{% url 'finanzas:cierre_anual' %}">
+      <div class="ic">📆</div><div class="t">Cierre Anual</div>
+      <div class="d">Genera el asiento de cierre que salda las cuentas de resultado.</div></a>
+  </div>
 </div>
 {% endblock %}

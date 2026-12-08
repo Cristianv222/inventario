@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Períodos Contables · Finanzas{% endblock %}
+
+{% block extra_css %}
+<style>
+:root { --fz-blue:#2563eb; --fz-line:#e2e8f0; --fz-muted:#64748b; --fz-ink:#0f172a; }
+.fz-wrap { max-width:900px; margin:1.5rem auto; padding:0 1rem; }
+.fz-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem; }
+.fz-back { color:var(--fz-muted); text-decoration:none; font-size:.85rem; }
+.fz-back:hover { color:var(--fz-blue); }
+.fz-head h1 { font-size:1.5rem; margin:.2rem 0 0; }
+.fz-sub { color:var(--fz-muted); font-size:.9rem; }
+.fz-card { background:#fff; border:1px solid var(--fz-line); border-radius:12px; overflow:hidden; margin-bottom:1.25rem; }
+.fz-card-head { padding:.85rem 1.1rem; border-bottom:1px solid var(--fz-line); font-weight:700; background:#eff6ff; color:#1d4ed8; }
+.fz-table { width:100%; border-collapse:collapse; font-size:.88rem; }
+.fz-table th, .fz-table td { padding:.6rem .9rem; border-bottom:1px solid var(--fz-line); text-align:left; }
+.fz-table th { background:#f8fafc; font-size:.72rem; text-transform:uppercase; letter-spacing:.03em; color:var(--fz-muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fz-wrap">
+  <div class="fz-head">
+    <div>
+      <a href="{% url 'finanzas:dashboard' %}" class="fz-back">← ERP Finanzas</a>
+      <h1>Períodos Contables</h1>
+      <div class="fz-sub">Cierra un mes para bloquear nuevos asientos en ese período.</div>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+    <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}success{% endif %} alert-dismissible fade show" role="alert">
+      {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="fz-card">
+    <div class="fz-card-head">Últimos 24 meses</div>
+    <table class="fz-table">
+      <thead>
+        <tr>
+          <th>Período</th>
+          <th>Estado</th>
+          <th>Fecha de cierre</th>
+          <th>Cerrado por</th>
+          <th class="text-end">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in periodos %}
+        <tr>
+          <td class="fw-bold">{{ p.label }}</td>
+          <td>
+            {% if p.cerrado %}
+              <span class="badge bg-danger">Cerrado</span>
+            {% else %}
+              <span class="badge bg-success">Abierto</span>
+            {% endif %}
+          </td>
+          <td>{{ p.fecha_cierre|default:"—" }}</td>
+          <td>{{ p.cerrado_por|default:"—" }}</td>
+          <td class="text-end">
+            {% if p.cerrado %}
+            <form method="post" action="{% url 'finanzas:reabrir_periodo' %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="anio" value="{{ p.anio }}">
+              <input type="hidden" name="mes" value="{{ p.mes }}">
+              <button type="submit" class="btn btn-sm btn-outline-warning"
+                      onclick="return confirm('¿Reabrir {{ p.label }}?')">
+                <i class="fas fa-lock-open me-1"></i>Reabrir
+              </button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'finanzas:cerrar_periodo' %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="anio" value="{{ p.anio }}">
+              <input type="hidden" name="mes" value="{{ p.mes }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger"
+                      onclick="return confirm('¿Cerrar {{ p.label }}? No se podrán agregar asientos en ese mes.')">
+                <i class="fas fa-lock me-1"></i>Cerrar
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
