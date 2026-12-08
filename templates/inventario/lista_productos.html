@@ -564,7 +564,13 @@
             <div class="modal-body">
                 <div id="escanerVista">
                     <div id="escanerCamara" style="width:100%;min-height:220px;background:#000;border-radius:.5rem;overflow:hidden;"></div>
-                    <p class="text-muted small text-center mt-2 mb-0">Apunta la cámara al código de barras de la etiqueta</p>
+                    <p class="text-muted small text-center mt-2 mb-2">Apunta la cámara al código de barras de la etiqueta</p>
+                    <button type="button" class="btn btn-primary w-100" id="btnTomarFoto" style="min-height:48px;">
+                        <i class="fas fa-camera me-1"></i> Tomar foto de la etiqueta
+                    </button>
+                    <div class="text-muted small text-center mt-1">Si no lee en vivo, toma la foto: lee el código y, si el producto no existe, saca su información.</div>
+                    <input type="file" id="inputFotoDirecta" accept="image/*" capture="environment" class="d-none">
+                    <div id="escanerArchivo" class="d-none"></div>
                     <div id="escanerError" class="alert alert-warning mt-2 d-none"></div>
                 </div>
                 <div id="escanerResultado" class="d-none"></div>
@@ -623,7 +629,12 @@
             });
             await lector.start(
                 { facingMode: 'environment' },
-                { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }) },
+                {
+                    fps: 12,
+                    qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }),
+                    // Más resolución y enfoque continuo: las barras de las etiquetas son finas
+                    videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] }
+                },
                 (texto) => { if (!leyendo) return; leyendo = false; buscar(texto); },
                 () => {}
             );
@@ -734,6 +745,81 @@
             '<a class="btn btn-primary flex-fill" style="min-height:44px;" href="' + esc(p.url_editar) + '"><i class="fas fa-edit me-1"></i> Editar</a></div>' +
             botonOtro();
     }
+
+    // ---- Foto directa: lee el código de barras de la foto; si no se puede, lee el texto de la etiqueta ----
+    const FORMATOS = () => [
+        Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E, Html5QrcodeSupportedFormats.ITF
+    ];
+
+    async function codigoDeFoto(archivo) {
+        if (typeof Html5Qrcode === 'undefined') return null;
+        const intentos = [archivo];
+        try { intentos.push(new File([await reducirFoto(archivo, 1400)], 'e.jpg', { type: 'image/jpeg' })); } catch (e) {}
+        for (const f of intentos) {
+            try {
+                const h = new Html5Qrcode('escanerArchivo', { formatsToSupport: FORMATOS(), useBarCodeDetectorIfSupported: true, verbose: false });
+                const texto = await h.scanFile(f, false);
+                try { h.clear(); } catch (e) {}
+                if (texto) return String(texto).trim();
+            } catch (e) { /* no se encontró código en esta versión de la foto */ }
+        }
+        return null;
+    }
+
+    async function fotoDirecta(archivo) {
+        await detener();
+        vista.classList.add('d-none');
+        resultado.classList.remove('d-none');
+        const paso = (t) => { resultado.innerHTML = '<div class="text-center py-4"><div class="spinner-border"></div><p class="mt-2 mb-0">' + t + '</p></div>'; };
+        try {
+            paso('Leyendo el código de barras de la foto…');
+            let codigo = await codigoDeFoto(archivo);
+
+            // Siempre leemos también el texto de la etiqueta: sirve si el producto no existe
+            // y, si las barras no se pudieron leer, el código impreso debajo hace de respaldo.
+            paso(codigo ? 'Buscando el producto…' : 'No se leyeron las barras; leyendo el texto de la etiqueta…');
+            if (codigo) {
+                const r0 = await fetch("{% url 'inventario:api_escanear_producto' %}?codigo=" + encodeURIComponent(codigo), { credentials: 'same-origin' });
+                const d0 = await r0.json();
+                if (d0.encontrado) { pintarProducto(d0.producto); return; }
+            }
+
+            const foto = await reducirFoto(archivo);
+            const fd = new FormData();
+            fd.append('foto', foto, 'etiqueta.jpg');
+            if (codigo) fd.append('codigo', codigo);
+            const r = await fetch("{% url 'inventario:api_leer_etiqueta' %}", {
+                method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            });
+            const d = await r.json();
+            if (!d.ok) throw new Error(d.message || 'No se pudo leer la etiqueta');
+            codigo = codigo || d.codigo;
+            if (!codigo) throw new Error('No pude encontrar el código en la foto. Acércate más, con buena luz, y vuelve a intentarlo.');
+
+            // Con el código que dio el OCR, ¿existe ya el producto?
+            const r2 = await fetch("{% url 'inventario:api_escanear_producto' %}?codigo=" + encodeURIComponent(codigo), { credentials: 'same-origin' });
+            const d2 = await r2.json();
+            if (d2.encontrado) { pintarProducto(d2.producto); return; }
+
+            // No existe: abrir el formulario con lo que se leyó de la etiqueta
+            paso('Producto nuevo. Abriendo el formulario con los datos de la etiqueta…');
+            const q = new URLSearchParams({ codigo: codigo });
+            if (d.nombre) q.set('nombre', d.nombre);
+            if (d.precio) q.set('precio_venta', d.precio);
+            window.location.href = "{% url 'inventario:crear_producto' %}?" + q.toString();
+        } catch (e) {
+            resultado.innerHTML = '<div class="alert alert-danger">' + esc(e.message || 'No se pudo leer la foto.') + '</div>' + botonOtro();
+        }
+    }
+
+    document.getElementById('btnTomarFoto').addEventListener('click', () => document.getElementById('inputFotoDirecta').click());
+    document.getElementById('inputFotoDirecta').addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (f) fotoDirecta(f);
+    });
 
     document.getElementById('btnEscanear').addEventListener('click', () => { modal.show(); });
     modalEl.addEventListener('shown.bs.modal', iniciar);
