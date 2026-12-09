@@ -29,7 +29,7 @@
 .mod-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.85rem; }
 .mod { display:block; background:#fff; border:1px solid var(--fz-line); border-radius:12px; padding:1.1rem 1.2rem; text-decoration:none; color:var(--fz-ink); transition:all .15s; }
 .mod:hover { border-color:var(--fz-blue); box-shadow:0 4px 16px rgba(37,99,235,.1); transform:translateY(-2px); }
-.mod .ic { font-size:1.5rem; }
+.mod .ic { font-size:1.4rem; color:var(--fz-blue); line-height:1; }
 .mod .t { font-weight:700; margin:.4rem 0 .2rem; font-size:.95rem; }
 .mod .d { font-size:.8rem; color:var(--fz-muted); line-height:1.4; }
 .mod .badge-cnt { display:inline-block; background:#fef3c7; color:#92400e; border-radius:999px; font-size:.7rem; font-weight:700; padding:.1rem .45rem; margin-top:.35rem; }
@@ -130,38 +130,38 @@
   <p class="erp-section-title">Reportes operativos</p>
   <div class="mod-grid">
     <a class="mod" href="{% url 'reportes:dashboard' %}">
-      <div class="ic">📊</div><div class="t">Dashboard Reportes</div>
+      <div class="ic"><i class="bi bi-bar-chart-fill"></i></div><div class="t">Dashboard Reportes</div>
       <div class="d">Resumen del día, semana y mes con ventas, caja y gastos.</div>
     </a>
     <a class="mod" href="{% url 'reportes:reporte_ventas_completo' %}">
-      <div class="ic">🛒</div><div class="t">Ventas</div>
+      <div class="ic"><i class="bi bi-cart3"></i></div><div class="t">Ventas</div>
       <div class="d">POS, taller y online. Filtro por período, producto y vendedor.</div>
     </a>
     <a class="mod" href="{% url 'reportes:caja_diaria' %}">
-      <div class="ic">💵</div><div class="t">Caja diaria</div>
+      <div class="ic"><i class="bi bi-safe2"></i></div><div class="t">Caja diaria</div>
       <div class="d">Cierre de caja, desglose de billetes y reapertura.</div>
       {% if caja_cerrada %}<span class="badge-cnt badge-ok">Cerrada hoy</span>
       {% else %}<span class="badge-cnt">Pendiente de cierre</span>{% endif %}
     </a>
     <a class="mod" href="{% url 'reportes:lista_gastos' %}">
-      <div class="ic">💸</div><div class="t">Gastos</div>
+      <div class="ic"><i class="bi bi-receipt-cutoff"></i></div><div class="t">Gastos</div>
       <div class="d">Registro, aprobación y categorías de gastos operativos.</div>
       {% if gastos_pendientes %}<span class="badge-cnt badge-err">{{ gastos_pendientes }} pendientes</span>{% endif %}
     </a>
     <a class="mod" href="{% url 'reportes:estadisticas_ventas' %}">
-      <div class="ic">📈</div><div class="t">Estadísticas</div>
+      <div class="ic"><i class="bi bi-graph-up-arrow"></i></div><div class="t">Estadísticas</div>
       <div class="d">Comparativo de ventas y tendencias por período.</div>
     </a>
     <a class="mod" href="{% url 'reportes:reporte_tecnicos' %}">
-      <div class="ic">🔧</div><div class="t">Técnicos</div>
+      <div class="ic"><i class="bi bi-tools"></i></div><div class="t">Técnicos</div>
       <div class="d">Rendimiento e ingresos por técnico.</div>
     </a>
     <a class="mod" href="{% url 'reportes:lista_movimientos' %}">
-      <div class="ic">🔄</div><div class="t">Movimientos de caja</div>
+      <div class="ic"><i class="bi bi-arrow-left-right"></i></div><div class="t">Movimientos de caja</div>
       <div class="d">Historial completo de entradas y salidas de caja.</div>
     </a>
     <a class="mod" href="{% url 'reportes:exportar_reporte' %}">
-      <div class="ic">⬇️</div><div class="t">Exportar reportes</div>
+      <div class="ic"><i class="bi bi-download"></i></div><div class="t">Exportar reportes</div>
       <div class="d">Descarga de reportes en Excel y PDF.</div>
     </a>
   </div>
@@ -170,27 +170,27 @@
   <p class="erp-section-title">Estados financieros (contabilidad formal)</p>
   <div class="mod-grid">
     <a class="mod" href="{% url 'finanzas:estado_resultados' %}?fecha_inicio={{ fecha_inicio_str }}&fecha_fin={{ fecha_fin_str }}">
-      <div class="ic">📈</div><div class="t">Estado de Resultados</div>
+      <div class="ic"><i class="bi bi-graph-up"></i></div><div class="t">Estado de Resultados</div>
       <div class="d">Ingresos, costos, gastos y utilidad del ejercicio. PDF y Excel.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:balance_general' %}?fecha_inicio={{ fecha_inicio_str }}&fecha_fin={{ fecha_fin_str }}">
-      <div class="ic">⚖️</div><div class="t">Balance General</div>
+      <div class="ic"><i class="bi bi-scale"></i></div><div class="t">Balance General</div>
       <div class="d">Activo = Pasivo + Patrimonio a fecha de corte. PDF y Excel.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:flujo_caja' %}?fecha_inicio={{ fecha_inicio_str }}&fecha_fin={{ fecha_fin_str }}">
-      <div class="ic">💵</div><div class="t">Flujo de Caja</div>
+      <div class="ic"><i class="bi bi-cash-stack"></i></div><div class="t">Flujo de Caja</div>
       <div class="d">Entradas y salidas de caja y bancos.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:balance_comprobacion' %}?fecha_inicio={{ fecha_inicio_str }}&fecha_fin={{ fecha_fin_str }}">
-      <div class="ic">🧮</div><div class="t">Balance de Comprobación</div>
+      <div class="ic"><i class="bi bi-table"></i></div><div class="t">Balance de Comprobación</div>
       <div class="d">Sumas y saldos por cuenta; verifica el cuadre.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:libro_mayor' %}?fecha_inicio={{ fecha_inicio_str }}&fecha_fin={{ fecha_fin_str }}">
-      <div class="ic">📒</div><div class="t">Libro Mayor</div>
+      <div class="ic"><i class="bi bi-journal-bookmark"></i></div><div class="t">Libro Mayor</div>
       <div class="d">Movimientos y saldo corriente por cuenta.</div>
     </a>
     <a class="mod" href="/admin/finanzas/asientocontable/">
-      <div class="ic">✍️</div><div class="t">Asientos contables</div>
+      <div class="ic"><i class="bi bi-pencil-square"></i></div><div class="t">Asientos contables</div>
       <div class="d">Registro y auditoría de asientos.</div>
     </a>
   </div>
@@ -199,11 +199,11 @@
   <p class="erp-section-title">Nómina</p>
   <div class="mod-grid">
     <a class="mod" href="{% url 'finanzas:nomina_panel' %}">
-      <div class="ic">👥</div><div class="t">Panel de Nómina</div>
+      <div class="ic"><i class="bi bi-people-fill"></i></div><div class="t">Panel de Nómina</div>
       <div class="d">Técnicos y empleados: adelantos, liquidaciones y pagos de salario.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:nomina_config_empleado' %}">
-      <div class="ic">⚙️</div><div class="t">Agregar Empleado</div>
+      <div class="ic"><i class="bi bi-person-plus-fill"></i></div><div class="t">Agregar Empleado</div>
       <div class="d">Configura el esquema de pago para un usuario no técnico.</div>
     </a>
   </div>
@@ -212,16 +212,16 @@
   <p class="erp-section-title">Operaciones contables</p>
   <div class="mod-grid">
     <a class="mod" href="{% url 'finanzas:apertura_saldos' %}">
-      <div class="ic">🏁</div><div class="t">Asiento de Apertura</div>
+      <div class="ic"><i class="bi bi-flag-fill"></i></div><div class="t">Asiento de Apertura</div>
       <div class="d">Registra saldos iniciales para comenzar el período contable.</div>
     </a>
     <a class="mod" href="{% url 'finanzas:gestion_periodos' %}">
-      <div class="ic">📅</div><div class="t">Períodos Contables</div>
+      <div class="ic"><i class="bi bi-calendar3"></i></div><div class="t">Períodos Contables</div>
       <div class="d">Cierra meses para bloquear nuevos asientos en ese período.</div>
       {% if periodos_abiertos %}<span class="badge-cnt">{{ periodos_abiertos }} abiertos</span>{% endif %}
     </a>
     <a class="mod" href="{% url 'finanzas:cierre_anual' %}">
-      <div class="ic">📆</div><div class="t">Cierre Anual</div>
+      <div class="ic"><i class="bi bi-calendar-check-fill"></i></div><div class="t">Cierre Anual</div>
       <div class="d">Genera el asiento de cierre que salda las cuentas de resultado.</div>
     </a>
   </div>
