@@ -10,13 +10,17 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import models
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .models import AsientoContable, CuentaContable, PeriodoContable
+from .models import (
+    AdelantoEmpleado, AsientoContable, ConfigPagoEmpleado,
+    CuentaContable, PagoEmpleado, PeriodoContable,
+)
 from .services import contabilidad as cont
 from .services import reportes_contables as rc
 
@@ -538,3 +542,229 @@ def cierre_anual(request):
         'anio_anterior': hoy.year - 1,
         'cierres': cierres,
     })
+
+
+# =========================================================================== #
+#  NÓMINA — Panel unificado (técnicos + empleados)
+# =========================================================================== #
+def _adelantos_pendientes_tecnico(tecnico):
+    try:
+        from taller.models import AdelantoTecnico
+        return AdelantoTecnico.objects.filter(
+            tecnico=tecnico, liquidado=False).aggregate(
+            t=__import__('django.db.models', fromlist=['Sum']).Sum('monto'))['t'] or Decimal('0')
+    except Exception:
+        return Decimal('0')
+
+
+@login_required
+def nomina_panel(request):
+    """Panel unificado de nómina: técnicos + empleados."""
+    from django.db.models import Sum as _Sum
+
+    hoy = timezone.localdate()
+
+    # --- Técnicos ---
+    tecnicos_data = []
+    try:
+        from taller.models import Tecnico, PagoTecnico, AdelantoTecnico
+        for t in Tecnico.objects.filter(activo=True).select_related('usuario'):
+            ultimo_pago = t.pagos.first()
+            adelantos_pend = AdelantoTecnico.objects.filter(
+                tecnico=t, liquidado=False).aggregate(s=_Sum('monto'))['s'] or Decimal('0')
+            tecnicos_data.append({
+                'obj': t,
+                'nombre': str(t),
+                'tipo': 'tecnico',
+                'esquema': _esquema_label(t.gana_comision, t.gana_salario,
+                                          t.porcentaje_comision, t.salario_base,
+                                          t.periodicidad_salario),
+                'ultimo_pago': ultimo_pago,
+                'adelantos_pendientes': adelantos_pend,
+                'url_cuenta': f'/taller/tecnicos/{t.pk}/cuenta/',
+            })
+    except Exception:
+        pass
+
+    # --- Empleados (usuarios con ConfigPagoEmpleado) ---
+    empleados_data = []
+    for cfg in ConfigPagoEmpleado.objects.filter(activo=True).select_related('usuario'):
+        u = cfg.usuario
+        ultimo_pago = PagoEmpleado.objects.filter(empleado=u).first()
+        adelantos_pend = AdelantoEmpleado.objects.filter(
+            empleado=u, liquidado=False).aggregate(s=_Sum('monto'))['s'] or Decimal('0')
+        empleados_data.append({
+            'obj': cfg,
+            'nombre': f'{u.nombre} {u.apellido}'.strip() or u.usuario,
+            'cargo': cfg.cargo,
+            'tipo': 'empleado',
+            'esquema': f'Salario ${cfg.salario_base} {cfg.get_periodicidad_display()}',
+            'ultimo_pago': ultimo_pago,
+            'adelantos_pendientes': adelantos_pend,
+        })
+
+    # Usuarios sin configuración de pago (candidatos a configurar)
+    usuarios_sin_config = []
+    try:
+        from taller.models import Tecnico as _Tec
+        ids_tecnicos = set(_Tec.objects.filter(usuario__isnull=False).values_list('usuario_id', flat=True))
+        ids_con_config = set(ConfigPagoEmpleado.objects.values_list('usuario_id', flat=True))
+        from django.contrib.auth import get_user_model
+        U = get_user_model()
+        usuarios_sin_config = U.objects.filter(
+            is_active=True, activo=True, is_superuser=False,
+        ).exclude(id__in=ids_tecnicos | ids_con_config)
+    except Exception:
+        pass
+
+    return render(request, 'finanzas/nomina_panel.html', {
+        'titulo': 'Nómina',
+        'tecnicos_data': tecnicos_data,
+        'empleados_data': empleados_data,
+        'usuarios_sin_config': usuarios_sin_config,
+        'hoy': hoy,
+    })
+
+
+def _esquema_label(gana_com, gana_sal, pct, sal_base, periodicidad):
+    partes = []
+    if gana_com:
+        partes.append(f'Comisión {pct}%')
+    if gana_sal:
+        partes.append(f'Salario ${sal_base} {periodicidad}')
+    return ' + '.join(partes) if partes else '—'
+
+
+@login_required
+def nomina_config_empleado(request, pk=None):
+    """Crear o editar la configuración de pago de un empleado (no técnico)."""
+    from django.contrib.auth import get_user_model
+    U = get_user_model()
+
+    if pk:
+        cfg = get_object_or_404(ConfigPagoEmpleado, pk=pk)
+        usuario = cfg.usuario
+    else:
+        uid = request.GET.get('usuario') or request.POST.get('usuario')
+        usuario = get_object_or_404(U, pk=uid) if uid else None
+        cfg = ConfigPagoEmpleado.objects.filter(usuario=usuario).first() if usuario else None
+
+    if request.method == 'POST':
+        uid_post = request.POST.get('usuario')
+        if not uid_post:
+            messages.error(request, 'Selecciona un usuario.')
+            return redirect('finanzas:nomina_panel')
+        usuario = get_object_or_404(U, pk=uid_post)
+        cfg, _ = ConfigPagoEmpleado.objects.get_or_create(usuario=usuario)
+        try:
+            cfg.salario_base = Decimal(request.POST.get('salario_base', '0').replace(',', '.'))
+        except Exception:
+            cfg.salario_base = Decimal('0')
+        cfg.periodicidad = request.POST.get('periodicidad', 'MENSUAL')
+        cfg.cargo = request.POST.get('cargo', '').strip()
+        cfg.activo = True
+        cfg.save()
+        messages.success(request, f'Configuración de {usuario} guardada.')
+        return redirect('finanzas:nomina_empleado', pk=usuario.pk)
+
+    from django.contrib.auth import get_user_model
+    try:
+        from taller.models import Tecnico as _Tec
+        ids_tec = set(_Tec.objects.filter(usuario__isnull=False).values_list('usuario_id', flat=True))
+    except Exception:
+        ids_tec = set()
+    candidatos = U.objects.filter(
+        is_active=True, activo=True, is_superuser=False,
+    ).exclude(id__in=ids_tec)
+
+    return render(request, 'finanzas/nomina_config_empleado.html', {
+        'titulo': 'Configurar pago empleado',
+        'cfg': cfg,
+        'usuario_sel': usuario,
+        'candidatos': candidatos,
+        'periodicidades': ConfigPagoEmpleado.PERIODICIDAD_CHOICES,
+    })
+
+
+@login_required
+def nomina_empleado(request, pk):
+    """Cuenta individual de un empleado (no técnico): pagos y adelantos."""
+    from django.contrib.auth import get_user_model
+    U = get_user_model()
+    empleado = get_object_or_404(U, pk=pk)
+    cfg = ConfigPagoEmpleado.objects.filter(usuario=empleado).first()
+    pagos = PagoEmpleado.objects.filter(empleado=empleado)
+    adelantos = AdelantoEmpleado.objects.filter(empleado=empleado, liquidado=False)
+    total_adelantos = adelantos.aggregate(
+        t=__import__('django.db.models', fromlist=['Sum']).Sum('monto'))['t'] or Decimal('0')
+    return render(request, 'finanzas/nomina_empleado.html', {
+        'titulo': f'Cuenta nómina · {empleado.nombre} {empleado.apellido}',
+        'empleado': empleado,
+        'cfg': cfg,
+        'pagos': pagos,
+        'adelantos': adelantos,
+        'total_adelantos': total_adelantos,
+    })
+
+
+@login_required
+@require_POST
+def nomina_adelanto_empleado(request, pk):
+    """Registra un adelanto a un empleado."""
+    from django.contrib.auth import get_user_model
+    empleado = get_object_or_404(get_user_model(), pk=pk)
+    try:
+        monto = Decimal(request.POST.get('monto', '0').replace(',', '.'))
+        if monto <= 0:
+            raise ValueError
+    except (ValueError, Exception):
+        messages.error(request, 'Monto inválido.')
+        return redirect('finanzas:nomina_empleado', pk=pk)
+    AdelantoEmpleado.objects.create(
+        empleado=empleado, monto=monto,
+        descripcion=request.POST.get('descripcion', '').strip(),
+        usuario_registro=request.user,
+    )
+    messages.success(request, f'Adelanto de ${monto} registrado.')
+    return redirect('finanzas:nomina_empleado', pk=pk)
+
+
+@login_required
+@require_POST
+def nomina_pago_empleado(request, pk):
+    """Liquida el salario de un empleado descontando adelantos pendientes."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Sum as _Sum
+    empleado = get_object_or_404(get_user_model(), pk=pk)
+    cfg = ConfigPagoEmpleado.objects.filter(usuario=empleado).first()
+
+    try:
+        ini = datetime.datetime.strptime(request.POST.get('periodo_inicio', ''), '%Y-%m-%d').date()
+        fin = datetime.datetime.strptime(request.POST.get('periodo_fin', ''), '%Y-%m-%d').date()
+    except ValueError:
+        messages.error(request, 'Período inválido.')
+        return redirect('finanzas:nomina_empleado', pk=pk)
+
+    try:
+        salario_bruto = Decimal(request.POST.get('salario_bruto', '0').replace(',', '.'))
+    except Exception:
+        salario_bruto = cfg.salario_base if cfg else Decimal('0')
+
+    # Descontar adelantos pendientes
+    adelantos_pend = AdelantoEmpleado.objects.filter(empleado=empleado, liquidado=False)
+    total_adelantos = adelantos_pend.aggregate(s=_Sum('monto'))['s'] or Decimal('0')
+    monto_pagado = max(salario_bruto - total_adelantos, Decimal('0'))
+
+    pago = PagoEmpleado.objects.create(
+        empleado=empleado,
+        periodo_inicio=ini, periodo_fin=fin,
+        salario_bruto=salario_bruto,
+        adelantos_descontados=total_adelantos,
+        monto_pagado=monto_pagado,
+        descripcion=request.POST.get('descripcion', '').strip(),
+        usuario_registro=request.user,
+    )
+    # Marcar adelantos como liquidados
+    adelantos_pend.update(liquidado=True, abonado=models.F('monto'), pago=pago)
+    messages.success(request, f'Pago de ${monto_pagado} registrado. Adelantos descontados: ${total_adelantos}.')
+    return redirect('finanzas:nomina_empleado', pk=pk)

@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}Nómina — ERP{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0"><i class="bi bi-people-fill me-2 text-primary"></i>{{ titulo }}</h2>
+    <div class="d-flex gap-2">
+      <a href="{% url 'finanzas:nomina_config_empleado' %}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-plus-circle me-1"></i>Agregar empleado
+      </a>
+      <a href="{% url 'finanzas:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>ERP
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show" role="alert">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Técnicos -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-primary text-white py-2">
+      <h6 class="mb-0"><i class="bi bi-tools me-2"></i>Técnicos ({{ tecnicos_data|length }})</h6>
+    </div>
+    <div class="card-body p-0">
+      {% if tecnicos_data %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Técnico</th>
+              <th>Esquema de pago</th>
+              <th>Último pago</th>
+              <th class="text-end">Adelantos pend.</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in tecnicos_data %}
+            <tr>
+              <td class="fw-semibold">{{ t.nombre }}</td>
+              <td><span class="badge bg-light text-dark border">{{ t.esquema }}</span></td>
+              <td class="text-muted small">
+                {% if t.ultimo_pago %}
+                  ${{ t.ultimo_pago.monto_pagado|floatformat:2 }} — {{ t.ultimo_pago.fecha|date:"d/m/Y" }}
+                {% else %}
+                  <span class="text-muted">Sin pagos</span>
+                {% endif %}
+              </td>
+              <td class="text-end {% if t.adelantos_pendientes > 0 %}text-warning fw-bold{% endif %}">
+                ${{ t.adelantos_pendientes|floatformat:2 }}
+              </td>
+              <td class="text-end">
+                <a href="{{ t.url_cuenta }}" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-person-lines-fill"></i> Cuenta
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="text-center text-muted py-4">No hay técnicos activos registrados.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Empleados (no técnicos) -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-success text-white py-2">
+      <h6 class="mb-0"><i class="bi bi-person-badge me-2"></i>Empleados ({{ empleados_data|length }})</h6>
+    </div>
+    <div class="card-body p-0">
+      {% if empleados_data %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Empleado</th>
+              <th>Cargo</th>
+              <th>Esquema de pago</th>
+              <th>Último pago</th>
+              <th class="text-end">Adelantos pend.</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in empleados_data %}
+            <tr>
+              <td class="fw-semibold">{{ e.nombre }}</td>
+              <td class="text-muted small">{{ e.cargo|default:"—" }}</td>
+              <td><span class="badge bg-light text-dark border">{{ e.esquema }}</span></td>
+              <td class="text-muted small">
+                {% if e.ultimo_pago %}
+                  ${{ e.ultimo_pago.monto_pagado|floatformat:2 }} — {{ e.ultimo_pago.fecha|date:"d/m/Y" }}
+                {% else %}
+                  <span class="text-muted">Sin pagos</span>
+                {% endif %}
+              </td>
+              <td class="text-end {% if e.adelantos_pendientes > 0 %}text-warning fw-bold{% endif %}">
+                ${{ e.adelantos_pendientes|floatformat:2 }}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'finanzas:nomina_empleado' e.obj.usuario.pk %}" class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-person-lines-fill"></i> Cuenta
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="text-center text-muted py-4">
+          No hay empleados configurados aún.
+          <a href="{% url 'finanzas:nomina_config_empleado' %}" class="btn btn-sm btn-outline-success ms-2">
+            <i class="bi bi-plus-circle me-1"></i>Agregar empleado
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Usuarios sin configuración de pago -->
+  {% if usuarios_sin_config %}
+  <div class="card shadow-sm border-warning">
+    <div class="card-header bg-warning bg-opacity-10 py-2">
+      <h6 class="mb-0 text-warning"><i class="bi bi-exclamation-triangle me-2"></i>Usuarios sin configuración de pago ({{ usuarios_sin_config|length }})</h6>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr><th>Usuario</th><th>Email</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for u in usuarios_sin_config %}
+            <tr>
+              <td>{{ u.nombre }} {{ u.apellido }} <small class="text-muted">({{ u.usuario }})</small></td>
+              <td class="text-muted small">{{ u.email|default:"—" }}</td>
+              <td class="text-end">
+                <a href="{% url 'finanzas:nomina_config_empleado' %}?usuario={{ u.pk }}"
+                   class="btn btn-sm btn-outline-warning">
+                  <i class="bi bi-gear me-1"></i>Configurar pago
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

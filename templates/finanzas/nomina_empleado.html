@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block title %}Cuenta nómina — {{ empleado.nombre }} {{ empleado.apellido }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">
+      <i class="bi bi-person-circle me-2 text-success"></i>
+      {{ empleado.nombre }} {{ empleado.apellido }}
+      <small class="text-muted fs-6 fw-normal">— Cuenta nómina</small>
+    </h2>
+    <div class="d-flex gap-2">
+      <a href="{% url 'finanzas:nomina_config_empleado_pk' cfg.pk %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-gear me-1"></i>Configurar
+      </a>
+      <a href="{% url 'finanzas:nomina_panel' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Nómina
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+
+    <!-- Configuración + Acciones -->
+    <div class="col-lg-4">
+      <!-- Info -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header py-2 bg-success text-white">
+          <h6 class="mb-0">Datos de pago</h6>
+        </div>
+        <div class="card-body">
+          {% if cfg %}
+            <div class="mb-1"><span class="text-muted">Cargo:</span> <strong>{{ cfg.cargo|default:"—" }}</strong></div>
+            <div class="mb-1"><span class="text-muted">Salario base:</span> <strong>${{ cfg.salario_base|floatformat:2 }}</strong></div>
+            <div class="mb-1"><span class="text-muted">Periodicidad:</span> <strong>{{ cfg.get_periodicidad_display }}</strong></div>
+          {% else %}
+            <div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Sin configuración de pago.</div>
+          {% endif %}
+          <hr class="my-2">
+          <div><span class="text-muted">Adelantos pendientes:</span>
+            <strong class="{% if total_adelantos > 0 %}text-warning{% endif %}">
+              ${{ total_adelantos|floatformat:2 }}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Registrar adelanto -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header py-2">
+          <h6 class="mb-0"><i class="bi bi-cash-coin me-1 text-warning"></i>Registrar adelanto</h6>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'finanzas:nomina_adelanto_empleado' empleado.pk %}">
+            {% csrf_token %}
+            <div class="mb-2">
+              <label class="form-label small">Monto ($)</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="number" name="monto" class="form-control" step="0.01" min="0.01" required>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small">Descripción (opcional)</label>
+              <input type="text" name="descripcion" class="form-control form-control-sm"
+                     placeholder="Motivo del adelanto">
+            </div>
+            <button type="submit" class="btn btn-warning btn-sm w-100">
+              <i class="bi bi-plus-circle me-1"></i>Registrar adelanto
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Liquidar pago -->
+      <div class="card shadow-sm">
+        <div class="card-header py-2">
+          <h6 class="mb-0"><i class="bi bi-check2-circle me-1 text-success"></i>Liquidar pago</h6>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'finanzas:nomina_pago_empleado' empleado.pk %}">
+            {% csrf_token %}
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label small">Período inicio</label>
+                <input type="date" name="periodo_inicio" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small">Período fin</label>
+                <input type="date" name="periodo_fin" class="form-control form-control-sm" required>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small">Salario bruto ($)</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="number" name="salario_bruto" class="form-control" step="0.01" min="0"
+                       value="{{ cfg.salario_base|default:'0' }}" required>
+              </div>
+              {% if total_adelantos > 0 %}
+              <div class="form-text text-warning">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Se descontarán ${{ total_adelantos|floatformat:2 }} en adelantos pendientes.
+              </div>
+              {% endif %}
+            </div>
+            <div class="mb-2">
+              <label class="form-label small">Descripción (opcional)</label>
+              <input type="text" name="descripcion" class="form-control form-control-sm"
+                     placeholder="Ej: Sueldo diciembre 2026">
+            </div>
+            <button type="submit" class="btn btn-success btn-sm w-100">
+              <i class="bi bi-currency-dollar me-1"></i>Liquidar pago
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historial -->
+    <div class="col-lg-8">
+
+      <!-- Adelantos pendientes -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header py-2 bg-warning bg-opacity-10">
+          <h6 class="mb-0 text-warning"><i class="bi bi-clock-history me-1"></i>Adelantos pendientes</h6>
+        </div>
+        <div class="card-body p-0">
+          {% if adelantos %}
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead class="table-light">
+                <tr><th>Fecha</th><th>Monto</th><th>Descripción</th></tr>
+              </thead>
+              <tbody>
+                {% for a in adelantos %}
+                <tr>
+                  <td class="text-muted small">{{ a.fecha|date:"d/m/Y H:i" }}</td>
+                  <td class="fw-bold text-warning">${{ a.monto|floatformat:2 }}</td>
+                  <td class="text-muted small">{{ a.descripcion|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <div class="text-center text-muted py-3 small">Sin adelantos pendientes.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Historial de pagos -->
+      <div class="card shadow-sm">
+        <div class="card-header py-2">
+          <h6 class="mb-0"><i class="bi bi-receipt me-1"></i>Historial de pagos</h6>
+        </div>
+        <div class="card-body p-0">
+          {% if pagos %}
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Fecha</th>
+                  <th>Período</th>
+                  <th class="text-end">Bruto</th>
+                  <th class="text-end">Adelantos desc.</th>
+                  <th class="text-end fw-bold">Pagado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for p in pagos %}
+                <tr>
+                  <td class="text-muted small">{{ p.fecha|date:"d/m/Y" }}</td>
+                  <td class="small">{{ p.periodo_label }}</td>
+                  <td class="text-end">${{ p.salario_bruto|floatformat:2 }}</td>
+                  <td class="text-end text-warning small">
+                    {% if p.adelantos_descontados > 0 %}-${{ p.adelantos_descontados|floatformat:2 }}{% else %}—{% endif %}
+                  </td>
+                  <td class="text-end fw-bold text-success">${{ p.monto_pagado|floatformat:2 }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <div class="text-center text-muted py-3 small">Sin pagos registrados.</div>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+{% endblock %}

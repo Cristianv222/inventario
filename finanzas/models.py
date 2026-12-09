@@ -17,6 +17,105 @@ from django.utils import timezone
 CERO = Decimal('0.00')
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+#  NÓMINA — Empleados (usuarios que no son técnicos)
+# ═══════════════════════════════════════════════════════════════════════════
+
+class ConfigPagoEmpleado(models.Model):
+    """Esquema de pago para empleados que NO son técnicos de taller."""
+
+    PERIODICIDAD_CHOICES = [
+        ('SEMANAL', 'Semanal'),
+        ('QUINCENAL', 'Quincenal'),
+        ('MENSUAL', 'Mensual'),
+    ]
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='config_pago',
+    )
+    salario_base = models.DecimalField(max_digits=10, decimal_places=2, default=CERO)
+    periodicidad = models.CharField(
+        max_length=10, choices=PERIODICIDAD_CHOICES, default='MENSUAL',
+    )
+    activo = models.BooleanField(default=True)
+    cargo = models.CharField(max_length=100, blank=True, help_text='Ej: Recepcionista, Vendedor')
+
+    class Meta:
+        verbose_name = 'Configuración de pago empleado'
+        verbose_name_plural = 'Configuraciones de pago empleados'
+
+    def __str__(self):
+        return f'{self.usuario} — ${self.salario_base} {self.get_periodicidad_display()}'
+
+
+class PagoEmpleado(models.Model):
+    """Liquidación de salario a un empleado (no técnico)."""
+
+    empleado = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='pagos_nomina',
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+    periodo_inicio = models.DateField()
+    periodo_fin = models.DateField()
+    salario_bruto = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    adelantos_descontados = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    monto_pagado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    descripcion = models.CharField(max_length=255, blank=True)
+    usuario_registro = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='pagos_nomina_registrados',
+    )
+
+    class Meta:
+        ordering = ['-fecha']
+        verbose_name = 'Pago de nómina empleado'
+        verbose_name_plural = 'Pagos de nómina empleados'
+
+    def __str__(self):
+        return f'{self.empleado} — ${self.monto_pagado} ({self.periodo_inicio})'
+
+    @property
+    def periodo_label(self):
+        return f'{self.periodo_inicio:%d/%m/%Y} – {self.periodo_fin:%d/%m/%Y}'
+
+
+class AdelantoEmpleado(models.Model):
+    """Adelanto / dinero entregado a un empleado (no técnico)."""
+
+    empleado = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='adelantos_nomina',
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    descripcion = models.CharField(max_length=255, blank=True)
+    usuario_registro = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='adelantos_nomina_registrados',
+    )
+    abonado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    liquidado = models.BooleanField(default=False)
+    pago = models.ForeignKey(
+        PagoEmpleado, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='adelantos',
+    )
+
+    @property
+    def saldo(self):
+        return (self.monto or CERO) - (self.abonado or CERO)
+
+    class Meta:
+        ordering = ['-fecha']
+        verbose_name = 'Adelanto a empleado'
+        verbose_name_plural = 'Adelantos a empleados'
+
+    def __str__(self):
+        estado = 'liquidado' if self.liquidado else 'pendiente'
+        return f'Adelanto {self.empleado} — ${self.monto} ({estado})'
+
+
 class CuentaContable(models.Model):
     """Una cuenta del plan de cuentas (estructura jerárquica por código)."""
 

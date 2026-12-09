@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Configurar pago — Nómina{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width: 640px;">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0"><i class="bi bi-gear-fill me-2 text-primary"></i>{{ titulo }}</h2>
+    <a href="{% url 'finanzas:nomina_panel' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Nómina
+    </a>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form method="post">
+        {% csrf_token %}
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Empleado</label>
+          {% if usuario_sel %}
+            <input type="hidden" name="usuario" value="{{ usuario_sel.pk }}">
+            <div class="form-control bg-light">
+              {{ usuario_sel.nombre }} {{ usuario_sel.apellido }}
+              <small class="text-muted">({{ usuario_sel.usuario }})</small>
+            </div>
+          {% else %}
+            <select name="usuario" class="form-select" required>
+              <option value="">— Seleccionar —</option>
+              {% for u in candidatos %}
+                <option value="{{ u.pk }}">{{ u.nombre }} {{ u.apellido }} ({{ u.usuario }})</option>
+              {% endfor %}
+            </select>
+          {% endif %}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Cargo / Rol</label>
+          <input type="text" name="cargo" class="form-control"
+                 value="{{ cfg.cargo|default:'' }}"
+                 placeholder="Ej: Recepcionista, Vendedor, Administración">
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-7">
+            <label class="form-label fw-semibold">Salario base ($)</label>
+            <div class="input-group">
+              <span class="input-group-text">$</span>
+              <input type="number" name="salario_base" class="form-control"
+                     step="0.01" min="0"
+                     value="{{ cfg.salario_base|default:'0.00' }}" required>
+            </div>
+          </div>
+          <div class="col-5">
+            <label class="form-label fw-semibold">Periodicidad</label>
+            <select name="periodicidad" class="form-select">
+              {% for val, label in periodicidades %}
+                <option value="{{ val }}" {% if cfg and cfg.periodicidad == val %}selected{% endif %}>
+                  {{ label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="d-grid">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-floppy me-1"></i>Guardar configuración
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
