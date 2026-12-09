@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Líneas de Crédito{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="fw-bold mb-0"><i class="bi bi-credit-card-2-front-fill me-2 text-primary"></i>{{ titulo }}</h2>
+      <div class="text-muted small">Crédito otorgado a clientes</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'finanzas:credito_nuevo' %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-circle me-1"></i>Nueva línea
+      </a>
+      <a href="{% url 'finanzas:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>ERP
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Resumen -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card shadow-sm border-primary">
+        <div class="card-body py-2 text-center">
+          <div class="text-muted small">Total crédito otorgado</div>
+          <div class="fs-4 fw-bold text-primary">${{ total_otorgado|floatformat:2|intcomma }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card shadow-sm border-warning">
+        <div class="card-body py-2 text-center">
+          <div class="text-muted small">Total utilizado</div>
+          <div class="fs-4 fw-bold text-warning">${{ total_utilizado|floatformat:2|intcomma }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card shadow-sm border-success">
+        <div class="card-body py-2 text-center">
+          <div class="text-muted small">Disponible</div>
+          <div class="fs-4 fw-bold text-success">${{ disponible_total|floatformat:2|intcomma }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla de líneas -->
+  <div class="card shadow-sm">
+    <div class="card-body p-0">
+      {% if lineas %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Cliente</th>
+              <th class="text-end">Límite</th>
+              <th class="text-end">Utilizado</th>
+              <th class="text-end">Disponible</th>
+              <th style="width:160px">Uso</th>
+              <th class="text-center">Tasa %</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in lineas %}
+            <tr>
+              <td class="fw-semibold">{{ l.cliente }}</td>
+              <td class="text-end">${{ l.limite|floatformat:2|intcomma }}</td>
+              <td class="text-end {% if l.porcentaje_uso > 80 %}text-danger fw-bold{% elif l.porcentaje_uso > 50 %}text-warning fw-semibold{% endif %}">
+                ${{ l.saldo_utilizado|floatformat:2|intcomma }}
+              </td>
+              <td class="text-end text-success">${{ l.disponible|floatformat:2|intcomma }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height:8px">
+                    <div class="progress-bar {% if l.porcentaje_uso > 80 %}bg-danger{% elif l.porcentaje_uso > 50 %}bg-warning{% else %}bg-success{% endif %}"
+                         style="width:{{ l.porcentaje_uso }}%"></div>
+                  </div>
+                  <small class="text-muted">{{ l.porcentaje_uso }}%</small>
+                </div>
+              </td>
+              <td class="text-center small">{{ l.tasa_interes }}%</td>
+              <td class="text-end">
+                <a href="{% url 'finanzas:credito_cliente' l.pk %}" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-person-lines-fill"></i> Ver
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="text-center text-muted py-5">
+          <i class="bi bi-credit-card fs-1 d-block mb-2"></i>
+          No hay líneas de crédito activas.
+          <a href="{% url 'finanzas:credito_nuevo' %}" class="btn btn-primary btn-sm ms-2">
+            <i class="bi bi-plus-circle me-1"></i>Crear primera línea
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

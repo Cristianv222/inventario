@@ -19,7 +19,8 @@ from django.views.decorators.http import require_POST
 
 from .models import (
     AdelantoEmpleado, AsientoContable, ConfigPagoEmpleado,
-    CuentaContable, PagoEmpleado, PeriodoContable,
+    CuentaContable, GastoFijo, LineaCredito, MovimientoCredito,
+    PagoEmpleado, PeriodoContable,
 )
 from .services import contabilidad as cont
 from .services import reportes_contables as rc
@@ -768,3 +769,149 @@ def nomina_pago_empleado(request, pk):
     adelantos_pend.update(liquidado=True, abonado=models.F('monto'), pago=pago)
     messages.success(request, f'Pago de ${monto_pagado} registrado. Adelantos descontados: ${total_adelantos}.')
     return redirect('finanzas:nomina_empleado', pk=pk)
+
+
+# =========================================================================== #
+#  GASTOS FIJOS MENSUALES
+# =========================================================================== #
+
+@login_required
+def gastos_fijos(request):
+    items = GastoFijo.objects.all()
+    total_mensual = sum(g.monto_mensual for g in items if g.activo)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'crear':
+            try:
+                GastoFijo.objects.create(
+                    nombre=request.POST.get('nombre', '').strip(),
+                    descripcion=request.POST.get('descripcion', '').strip(),
+                    monto=Decimal(request.POST.get('monto', '0').replace(',', '.')),
+                    dia_vencimiento=int(request.POST.get('dia_vencimiento', 1)),
+                    frecuencia=request.POST.get('frecuencia', 'MENSUAL'),
+                    proveedor=request.POST.get('proveedor', '').strip(),
+                    activo=True,
+                    usuario_registro=request.user,
+                )
+                messages.success(request, 'Gasto fijo registrado.')
+            except Exception as e:
+                messages.error(request, f'Error: {e}')
+        elif action == 'eliminar':
+            pk_del = request.POST.get('pk')
+            GastoFijo.objects.filter(pk=pk_del).delete()
+            messages.success(request, 'Gasto fijo eliminado.')
+        elif action == 'toggle':
+            pk_t = request.POST.get('pk')
+            g = get_object_or_404(GastoFijo, pk=pk_t)
+            g.activo = not g.activo
+            g.save()
+        return redirect('finanzas:gastos_fijos')
+
+    return render(request, 'finanzas/gastos_fijos.html', {
+        'titulo': 'Gastos Fijos Mensuales',
+        'items': items,
+        'total_mensual': total_mensual,
+        'frecuencias': GastoFijo.FRECUENCIA_CHOICES,
+    })
+
+
+# =========================================================================== #
+#  LÍNEAS DE CRÉDITO — CLIENTES
+# =========================================================================== #
+
+@login_required
+def credito_panel(request):
+    """Panel de líneas de crédito: todas las líneas activas."""
+    from django.db.models import Sum as _Sum
+    lineas = LineaCredito.objects.filter(activo=True).select_related('cliente').order_by(
+        '-saldo_utilizado')
+    total_otorgado = lineas.aggregate(t=_Sum('limite'))['t'] or Decimal('0')
+    total_utilizado = lineas.aggregate(t=_Sum('saldo_utilizado'))['t'] or Decimal('0')
+    return render(request, 'finanzas/credito_panel.html', {
+        'titulo': 'Líneas de Crédito',
+        'lineas': lineas,
+        'total_otorgado': total_otorgado,
+        'total_utilizado': total_utilizado,
+        'disponible_total': total_otorgado - total_utilizado,
+    })
+
+
+@login_required
+def credito_cliente(request, pk):
+    """Detalle y operaciones de la línea de crédito de un cliente."""
+    linea = get_object_or_404(LineaCredito, pk=pk)
+    movimientos = linea.movimientos.all()[:30]
+
+    if request.method == 'POST':
+        tipo = request.POST.get('tipo')
+        try:
+            monto = Decimal(request.POST.get('monto', '0').replace(',', '.'))
+        except Exception:
+            messages.error(request, 'Monto inválido.')
+            return redirect('finanzas:credito_cliente', pk=pk)
+
+        saldo_ant = linea.saldo_utilizado
+        if tipo == 'CARGO':
+            if monto > linea.disponible:
+                messages.error(request, f'Excede el límite disponible (${linea.disponible}).')
+                return redirect('finanzas:credito_cliente', pk=pk)
+            linea.saldo_utilizado += monto
+        elif tipo == 'ABONO':
+            linea.saldo_utilizado = max(linea.saldo_utilizado - monto, Decimal('0'))
+        elif tipo == 'AJUSTE':
+            linea.saldo_utilizado = monto
+
+        linea.save()
+        MovimientoCredito.objects.create(
+            linea=linea, tipo=tipo, monto=monto,
+            saldo_anterior=saldo_ant, saldo_nuevo=linea.saldo_utilizado,
+            descripcion=request.POST.get('descripcion', '').strip(),
+            usuario=request.user,
+        )
+        messages.success(request, f'{tipo.capitalize()} de ${monto} registrado.')
+        return redirect('finanzas:credito_cliente', pk=pk)
+
+    return render(request, 'finanzas/credito_cliente.html', {
+        'titulo': f'Crédito — {linea.cliente}',
+        'linea': linea,
+        'movimientos': movimientos,
+    })
+
+
+@login_required
+def credito_nuevo(request):
+    """Crear o editar una línea de crédito para un cliente."""
+    from clientes.models import Cliente
+    if request.method == 'POST':
+        cliente_id = request.POST.get('cliente')
+        cliente = get_object_or_404(Cliente, pk=cliente_id)
+        try:
+            limite = Decimal(request.POST.get('limite', '0').replace(',', '.'))
+            tasa = Decimal(request.POST.get('tasa_interes', '0').replace(',', '.'))
+        except Exception:
+            messages.error(request, 'Valores inválidos.')
+            return redirect('finanzas:credito_panel')
+
+        linea, created = LineaCredito.objects.get_or_create(
+            cliente=cliente,
+            defaults={
+                'limite': limite, 'tasa_interes': tasa, 'activo': True,
+                'usuario_aprobacion': request.user,
+                'notas': request.POST.get('notas', '').strip(),
+            }
+        )
+        if not created:
+            linea.limite = limite
+            linea.tasa_interes = tasa
+            linea.notas = request.POST.get('notas', '').strip()
+            linea.save()
+        messages.success(request, f'Línea de crédito {"creada" if created else "actualizada"} para {cliente}.')
+        return redirect('finanzas:credito_cliente', pk=linea.pk)
+
+    from clientes.models import Cliente
+    clientes = Cliente.objects.filter(activo=True).order_by('nombre', 'apellido')
+    return render(request, 'finanzas/credito_nuevo.html', {
+        'titulo': 'Nueva línea de crédito',
+        'clientes': clientes,
+    })

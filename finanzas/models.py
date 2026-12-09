@@ -116,6 +116,112 @@ class AdelantoEmpleado(models.Model):
         return f'Adelanto {self.empleado} — ${self.monto} ({estado})'
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+#  GASTOS FIJOS MENSUALES
+# ═══════════════════════════════════════════════════════════════════════════
+
+class GastoFijo(models.Model):
+    """Gasto recurrente fijo mensual (arriendo, servicios, seguros, etc.)."""
+
+    FRECUENCIA_CHOICES = [
+        ('MENSUAL', 'Mensual'),
+        ('TRIMESTRAL', 'Trimestral'),
+        ('SEMESTRAL', 'Semestral'),
+        ('ANUAL', 'Anual'),
+    ]
+
+    nombre = models.CharField(max_length=150, help_text='Ej: Arriendo local, Luz, Internet')
+    descripcion = models.CharField(max_length=255, blank=True)
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    dia_vencimiento = models.PositiveSmallIntegerField(
+        default=1, help_text='Día del mes en que vence (1-31)')
+    frecuencia = models.CharField(max_length=12, choices=FRECUENCIA_CHOICES, default='MENSUAL')
+    activo = models.BooleanField(default=True)
+    proveedor = models.CharField(max_length=150, blank=True, help_text='A quién se paga')
+    usuario_registro = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ['dia_vencimiento', 'nombre']
+        verbose_name = 'Gasto fijo'
+        verbose_name_plural = 'Gastos fijos'
+
+    def __str__(self):
+        return f'{self.nombre} — ${self.monto} ({self.get_frecuencia_display()})'
+
+    @property
+    def monto_mensual(self):
+        factores = {'MENSUAL': 1, 'TRIMESTRAL': 3, 'SEMESTRAL': 6, 'ANUAL': 12}
+        return self.monto / factores.get(self.frecuencia, 1)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LÍNEAS DE CRÉDITO — CLIENTES
+# ═══════════════════════════════════════════════════════════════════════════
+
+class LineaCredito(models.Model):
+    """Límite de crédito otorgado a un cliente."""
+
+    cliente = models.OneToOneField(
+        'clientes.Cliente', on_delete=models.CASCADE, related_name='linea_credito')
+    limite = models.DecimalField(max_digits=12, decimal_places=2, default=CERO,
+        help_text='Crédito máximo autorizado')
+    saldo_utilizado = models.DecimalField(max_digits=12, decimal_places=2, default=CERO)
+    activo = models.BooleanField(default=True)
+    fecha_apertura = models.DateField(auto_now_add=True)
+    fecha_vencimiento = models.DateField(null=True, blank=True,
+        help_text='Dejar vacío si no vence')
+    tasa_interes = models.DecimalField(max_digits=5, decimal_places=2, default=CERO,
+        help_text='% mensual (0 = sin interés)')
+    notas = models.TextField(blank=True)
+    usuario_aprobacion = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Línea de crédito'
+        verbose_name_plural = 'Líneas de crédito'
+
+    @property
+    def disponible(self):
+        return max(self.limite - self.saldo_utilizado, CERO)
+
+    @property
+    def porcentaje_uso(self):
+        if self.limite > 0:
+            return int(self.saldo_utilizado / self.limite * 100)
+        return 0
+
+    def __str__(self):
+        return f'Crédito {self.cliente} — ${self.saldo_utilizado}/${self.limite}'
+
+
+class MovimientoCredito(models.Model):
+    """Cargo o abono a una línea de crédito."""
+
+    TIPO_CHOICES = [
+        ('CARGO', 'Cargo (venta a crédito)'),
+        ('ABONO', 'Abono (pago del cliente)'),
+        ('AJUSTE', 'Ajuste'),
+    ]
+
+    linea = models.ForeignKey(LineaCredito, on_delete=models.CASCADE,
+        related_name='movimientos')
+    fecha = models.DateTimeField(auto_now_add=True)
+    tipo = models.CharField(max_length=10, choices=TIPO_CHOICES)
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    saldo_anterior = models.DecimalField(max_digits=12, decimal_places=2)
+    saldo_nuevo = models.DecimalField(max_digits=12, decimal_places=2)
+    descripcion = models.CharField(max_length=255, blank=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'{self.tipo} ${self.monto} — {self.linea.cliente}'
+
+
 class CuentaContable(models.Model):
     """Una cuenta del plan de cuentas (estructura jerárquica por código)."""
 

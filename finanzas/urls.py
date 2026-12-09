@@ -17,6 +17,12 @@ urlpatterns = [
     path('periodos/cerrar/', views.cerrar_periodo_view, name='cerrar_periodo'),
     path('periodos/reabrir/', views.reabrir_periodo_view, name='reabrir_periodo'),
     path('cierre-anual/', views.cierre_anual, name='cierre_anual'),
+    # Gastos fijos
+    path('gastos-fijos/', views.gastos_fijos, name='gastos_fijos'),
+    # Crédito clientes
+    path('credito/', views.credito_panel, name='credito_panel'),
+    path('credito/nuevo/', views.credito_nuevo, name='credito_nuevo'),
+    path('credito/<int:pk>/', views.credito_cliente, name='credito_cliente'),
     # Nómina
     path('nomina/', views.nomina_panel, name='nomina_panel'),
     path('nomina/empleado/nuevo/', views.nomina_config_empleado, name='nomina_config_empleado'),

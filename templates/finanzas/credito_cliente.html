@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0"><i class="bi bi-credit-card-2-front me-2 text-primary"></i>{{ titulo }}</h2>
+    <a href="{% url 'finanzas:credito_panel' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Créditos
+    </a>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+    <div class="col-lg-4">
+
+      <!-- Resumen -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header py-2 bg-primary text-white">
+          <h6 class="mb-0">Estado del crédito</h6>
+        </div>
+        <div class="card-body">
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-muted">Límite:</span>
+            <strong>${{ linea.limite|floatformat:2|intcomma }}</strong>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-muted">Utilizado:</span>
+            <strong class="{% if linea.porcentaje_uso > 80 %}text-danger{% endif %}">${{ linea.saldo_utilizado|floatformat:2|intcomma }}</strong>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-muted">Disponible:</span>
+            <strong class="text-success">${{ linea.disponible|floatformat:2|intcomma }}</strong>
+          </div>
+          <div class="progress mb-2" style="height:10px">
+            <div class="progress-bar {% if linea.porcentaje_uso > 80 %}bg-danger{% elif linea.porcentaje_uso > 50 %}bg-warning{% else %}bg-success{% endif %}"
+                 style="width:{{ linea.porcentaje_uso }}%"></div>
+          </div>
+          <div class="text-center text-muted small">{{ linea.porcentaje_uso }}% utilizado</div>
+          {% if linea.tasa_interes > 0 %}
+          <div class="mt-2 text-muted small text-center">Tasa: {{ linea.tasa_interes }}% mensual</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Registrar movimiento -->
+      <div class="card shadow-sm">
+        <div class="card-header py-2 fw-semibold">
+          <i class="bi bi-plus-slash-minus me-1"></i>Registrar movimiento
+        </div>
+        <div class="card-body">
+          <form method="post">
+            {% csrf_token %}
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Tipo</label>
+              <select name="tipo" class="form-select form-select-sm">
+                <option value="CARGO">Cargo (venta a crédito)</option>
+                <option value="ABONO">Abono (pago del cliente)</option>
+                <option value="AJUSTE">Ajuste manual</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Monto ($)</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">$</span>
+                <input type="number" name="monto" class="form-control" step="0.01" min="0.01" required>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Descripción</label>
+              <input type="text" name="descripcion" class="form-control form-control-sm"
+                     placeholder="Ej: Venta factura #123">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm w-100">
+              <i class="bi bi-check2-circle me-1"></i>Registrar
+            </button>
+          </form>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Movimientos -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header py-2 fw-semibold">
+          <i class="bi bi-clock-history me-1"></i>Últimos movimientos
+        </div>
+        <div class="card-body p-0">
+          {% if movimientos %}
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead class="table-light">
+                <tr><th>Fecha</th><th>Tipo</th><th>Descripción</th>
+                    <th class="text-end">Monto</th><th class="text-end">Saldo nuevo</th></tr>
+              </thead>
+              <tbody>
+                {% for mv in movimientos %}
+                <tr>
+                  <td class="text-muted small">{{ mv.fecha|date:"d/m/Y H:i" }}</td>
+                  <td>
+                    {% if mv.tipo == 'CARGO' %}
+                      <span class="badge bg-danger bg-opacity-10 text-danger border border-danger">Cargo</span>
+                    {% elif mv.tipo == 'ABONO' %}
+                      <span class="badge bg-success bg-opacity-10 text-success border border-success">Abono</span>
+                    {% else %}
+                      <span class="badge bg-secondary">Ajuste</span>
+                    {% endif %}
+                  </td>
+                  <td class="small">{{ mv.descripcion|default:"—" }}</td>
+                  <td class="text-end fw-semibold {% if mv.tipo == 'ABONO' %}text-success{% elif mv.tipo == 'CARGO' %}text-danger{% endif %}">
+                    {% if mv.tipo == 'CARGO' %}+{% elif mv.tipo == 'ABONO' %}-{% endif %}${{ mv.monto|floatformat:2|intcomma }}
+                  </td>
+                  <td class="text-end text-muted small">${{ mv.saldo_nuevo|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <div class="text-center text-muted py-4 small">Sin movimientos registrados.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

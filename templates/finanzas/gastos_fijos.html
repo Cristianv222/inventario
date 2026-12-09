@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Gastos Fijos Mensuales{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="fw-bold mb-0"><i class="bi bi-calendar-week-fill me-2 text-warning"></i>{{ titulo }}</h2>
+      <div class="text-muted small">Total mensual estimado: <strong class="text-dark">${{ total_mensual|floatformat:2|intcomma }}</strong></div>
+    </div>
+    <a href="{% url 'finanzas:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>ERP
+    </a>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show">
+        {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+
+    <!-- Formulario -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-header py-2 fw-semibold">
+          <i class="bi bi-plus-circle me-1 text-primary"></i>Registrar gasto fijo
+        </div>
+        <div class="card-body">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="crear">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Nombre *</label>
+              <input type="text" name="nombre" class="form-control form-control-sm" required
+                     placeholder="Ej: Arriendo local, Internet">
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Proveedor / Acreedor</label>
+              <input type="text" name="proveedor" class="form-control form-control-sm"
+                     placeholder="A quién se paga">
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-7">
+                <label class="form-label small fw-semibold">Monto ($) *</label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text">$</span>
+                  <input type="number" name="monto" class="form-control" step="0.01" min="0" required>
+                </div>
+              </div>
+              <div class="col-5">
+                <label class="form-label small fw-semibold">Día vence</label>
+                <input type="number" name="dia_vencimiento" class="form-control form-control-sm"
+                       min="1" max="31" value="1">
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Frecuencia</label>
+              <select name="frecuencia" class="form-select form-select-sm">
+                {% for val, label in frecuencias %}
+                  <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Descripción (opcional)</label>
+              <input type="text" name="descripcion" class="form-control form-control-sm">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm w-100">
+              <i class="bi bi-plus-circle me-1"></i>Agregar
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lista -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body p-0">
+          {% if items %}
+          <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Nombre</th>
+                  <th>Proveedor</th>
+                  <th>Frecuencia</th>
+                  <th class="text-center">Día</th>
+                  <th class="text-end">Monto</th>
+                  <th class="text-end">$/mes</th>
+                  <th class="text-center">Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for g in items %}
+                <tr class="{% if not g.activo %}text-muted{% endif %}">
+                  <td class="fw-semibold">
+                    {{ g.nombre }}
+                    {% if g.descripcion %}<small class="text-muted d-block">{{ g.descripcion }}</small>{% endif %}
+                  </td>
+                  <td class="small text-muted">{{ g.proveedor|default:"—" }}</td>
+                  <td class="small">{{ g.get_frecuencia_display }}</td>
+                  <td class="text-center small">{{ g.dia_vencimiento }}</td>
+                  <td class="text-end fw-semibold">${{ g.monto|floatformat:2|intcomma }}</td>
+                  <td class="text-end text-muted small">${{ g.monto_mensual|floatformat:2|intcomma }}</td>
+                  <td class="text-center">
+                    <form method="post" class="d-inline">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="toggle">
+                      <input type="hidden" name="pk" value="{{ g.pk }}">
+                      <button type="submit" class="btn btn-sm btn-link p-0">
+                        {% if g.activo %}
+                          <span class="badge bg-success">Activo</span>
+                        {% else %}
+                          <span class="badge bg-secondary">Inactivo</span>
+                        {% endif %}
+                      </button>
+                    </form>
+                  </td>
+                  <td class="text-end">
+                    <form method="post" class="d-inline"
+                          onsubmit="return confirm('¿Eliminar este gasto fijo?')">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="eliminar">
+                      <input type="hidden" name="pk" value="{{ g.pk }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+              <tfoot class="table-light">
+                <tr>
+                  <td colspan="5" class="fw-bold text-end">Total mensual (activos):</td>
+                  <td class="fw-bold text-end text-primary">${{ total_mensual|floatformat:2|intcomma }}</td>
+                  <td colspan="2"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {% else %}
+            <div class="text-center text-muted py-5">
+              <i class="bi bi-calendar-x fs-1 d-block mb-2"></i>
+              Sin gastos fijos registrados.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

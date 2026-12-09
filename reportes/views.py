@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
-from django.db.models import Q, Count, Sum, Avg, F
+from django.db.models import Q, Count, Sum, Avg, F, Max
 from django.utils import timezone
 from django.core.paginator import Paginator
 from django.views.decorators.http import require_POST
@@ -169,6 +169,42 @@ def dashboard_reportes(request):
         aprobado=False, fecha__gte=hoy - timedelta(days=7)
     ).count()
 
+    # ── Top productos del mes ─────────────────────────────────────
+    top_productos_mes = DetalleVenta.objects.filter(
+        venta__fecha_hora__date__range=[inicio_mes, fin_mes],
+        venta__estado='COMPLETADA',
+        es_servicio=False, producto__isnull=False,
+    ).values('producto__nombre').annotate(
+        cantidad=Sum('cantidad'), total=Sum('subtotal')
+    ).order_by('-total')[:8]
+
+    # ── Top servicios taller del mes ──────────────────────────────
+    top_servicios_mes = DetalleVenta.objects.filter(
+        venta__fecha_hora__date__range=[inicio_mes, fin_mes],
+        venta__estado='COMPLETADA',
+        es_servicio=True, tipo_servicio__isnull=False,
+    ).values('tipo_servicio__nombre').annotate(
+        cantidad=Sum('cantidad'), total=Sum('subtotal')
+    ).order_by('-total')[:6]
+
+    # ── Gastos del mes por categoría ─────────────────────────────
+    gastos_por_categoria = GastoDiario.objects.filter(
+        fecha__range=[inicio_mes, fin_mes], aprobado=True
+    ).values('categoria__nombre').annotate(
+        total=Sum('monto'), cantidad=Count('id')
+    ).order_by('-total')[:6]
+
+    # ── Ventas por día del mes (barras) ───────────────────────────
+    ventas_diarias_mes = ventas_mes.extra(
+        select={'dia': 'DATE(fecha_hora)'}
+    ).values('dia').annotate(
+        total=Sum('total'), cantidad=Count('id')
+    ).order_by('dia')
+    dias_data = list(ventas_diarias_mes)
+    max_dia = max((d['total'] for d in dias_data), default=1) or 1
+    for d in dias_data:
+        d['pct'] = int((d['total'] / max_dia) * 100)
+
     context = {
         'active_page': 'reportes',
         'cierre_hoy': cierre_hoy,
@@ -176,8 +212,15 @@ def dashboard_reportes(request):
         'stats_semana': stats_semana,
         'stats_mes': stats_mes,
         'top_dias': top_dias,
+        'top_productos_mes': top_productos_mes,
+        'top_servicios_mes': top_servicios_mes,
+        'gastos_por_categoria': gastos_por_categoria,
+        'ventas_diarias_mes': dias_data,
+        'max_dia': max_dia,
         'gastos_pendientes': gastos_pendientes,
         'hoy': hoy,
+        'inicio_mes': inicio_mes,
+        'fin_mes': fin_mes,
         'taller_disponible': TALLER_DISPONIBLE,
         'online_disponible': ONLINE_DISPONIBLE,
     }
@@ -1104,27 +1147,34 @@ def rechazar_gasto(request, pk):
 @login_required
 def estadisticas_ventas(request):
     hoy = timezone.localdate()
-    fecha_inicio, fecha_fin = _rango_periodo('mes', hoy)
-
+    periodo = request.GET.get('periodo', 'mes')
     fecha_desde_str = request.GET.get('fecha_desde')
     fecha_hasta_str = request.GET.get('fecha_hasta')
+
     if fecha_desde_str and fecha_hasta_str:
         try:
             fecha_inicio = datetime.strptime(fecha_desde_str, '%Y-%m-%d').date()
             fecha_fin = datetime.strptime(fecha_hasta_str, '%Y-%m-%d').date()
         except ValueError:
-            pass
+            fecha_inicio, fecha_fin = _rango_periodo(periodo, hoy)
+    else:
+        fecha_inicio, fecha_fin = _rango_periodo(periodo, hoy)
 
     ventas = _ventas_pos(fecha_inicio, fecha_fin)
 
+    agg = ventas.aggregate(
+        total_ventas=Sum('total'),
+        cantidad_ventas=Count('id'),
+        venta_max=Max('total'),
+    )
+    total_v = agg['total_ventas'] or Decimal('0')
+    cant_v = agg['cantidad_ventas'] or 0
     stats = {
-        'total_ventas': ventas.aggregate(t=Sum('total'))['t'] or Decimal('0'),
-        'cantidad_ventas': ventas.count(),
-        'promedio_venta': Decimal('0'),
-        'venta_mayor': ventas.aggregate(m=Sum('total'))['m'] or Decimal('0'),
+        'total_ventas': total_v,
+        'cantidad_ventas': cant_v,
+        'promedio_venta': (total_v / cant_v) if cant_v > 0 else Decimal('0'),
+        'venta_mayor': agg['venta_max'] or Decimal('0'),
     }
-    if stats['cantidad_ventas'] > 0:
-        stats['promedio_venta'] = stats['total_ventas'] / stats['cantidad_ventas']
 
     ventas_por_metodo = ventas.values('tipo_pago').annotate(
         total=Sum('total'), cantidad=Count('id')
@@ -1136,13 +1186,65 @@ def estadisticas_ventas(request):
         total=Sum('total'), cantidad=Count('id')
     ).order_by('dia')
 
+    # Top productos
+    top_productos = DetalleVenta.objects.filter(
+        venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
+        venta__estado='COMPLETADA',
+        es_servicio=False, producto__isnull=False,
+    ).values('producto__nombre').annotate(
+        cantidad=Sum('cantidad'), total=Sum('subtotal')
+    ).order_by('-total')[:10]
+
+    # Top servicios
+    top_servicios = DetalleVenta.objects.filter(
+        venta__fecha_hora__date__range=[fecha_inicio, fecha_fin],
+        venta__estado='COMPLETADA',
+        es_servicio=True, tipo_servicio__isnull=False,
+    ).values('tipo_servicio__nombre').annotate(
+        cantidad=Sum('cantidad'), total=Sum('subtotal')
+    ).order_by('-total')[:8]
+
+    # Comparativo vs período anterior (igual duración)
+    delta = fecha_fin - fecha_inicio
+    fecha_ant_ini = fecha_inicio - delta - timedelta(days=1)
+    fecha_ant_fin = fecha_inicio - timedelta(days=1)
+    ventas_ant = _ventas_pos(fecha_ant_ini, fecha_ant_fin)
+    total_anterior = ventas_ant.aggregate(t=Sum('total'))['t'] or Decimal('0')
+    variacion = ((total_v - total_anterior) / total_anterior * 100) if total_anterior else None
+
+    # Taller: órdenes y facturación
+    taller_stats = {'total': Decimal('0'), 'cantidad': 0, 'top_servicios_taller': []}
+    if TALLER_DISPONIBLE:
+        try:
+            ordenes = _ordenes_taller(fecha_inicio, fecha_fin)
+            agg_t = ordenes.aggregate(total=Sum('precio_total'), cantidad=Count('id'))
+            taller_stats['total'] = agg_t['total'] or Decimal('0')
+            taller_stats['cantidad'] = agg_t['cantidad'] or 0
+        except Exception:
+            pass
+
+    dias_data = list(ventas_por_dia)
+    max_dia = max((d['total'] for d in dias_data), default=Decimal('1')) or Decimal('1')
+    for d in dias_data:
+        d['pct'] = int((d['total'] / max_dia) * 100)
+
     context = {
         'active_page': 'reportes',
+        'periodo': periodo,
         'stats': stats,
         'ventas_por_metodo': ventas_por_metodo,
-        'ventas_por_dia': list(ventas_por_dia),
+        'ventas_por_dia': dias_data,
+        'max_dia': max_dia,
+        'top_productos': top_productos,
+        'top_servicios': top_servicios,
+        'taller_stats': taller_stats,
+        'total_anterior': total_anterior,
+        'variacion': variacion,
         'fecha_inicio': fecha_inicio,
         'fecha_fin': fecha_fin,
+        'fecha_inicio_str': str(fecha_inicio),
+        'fecha_fin_str': str(fecha_fin),
+        'taller_disponible': TALLER_DISPONIBLE,
     }
     return render(request, 'reportes/estadisticas_ventas.html', context)
 
