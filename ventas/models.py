@@ -538,3 +538,50 @@ class NotaVenta(models.Model):
             except Exception:
                 pass
         return t.quantize(Decimal('0.01'))
+
+
+class EgresoCaja(models.Model):
+    """Dinero (o producto) que sale del local. Se registra desde el POS por vendedor.
+
+    Los de efectivo restan de la caja diaria. Los "a cuenta del taller" además quedan como
+    adelanto o consumo del técnico, y se descuentan cuando se le liquida."""
+    GASTO, COMPRA, TALLER, RETIRO, PRODUCTO_TALLER = 'GASTO', 'COMPRA', 'TALLER', 'RETIRO', 'PRODUCTO_TALLER'
+    TIPOS = [
+        (GASTO, 'Gasto del local'),
+        (COMPRA, 'Compra / proveedor'),
+        (TALLER, 'Dinero a cuenta de un técnico'),
+        (PRODUCTO_TALLER, 'Producto a cuenta de un técnico'),
+        (RETIRO, 'Retiro / otro'),
+    ]
+    VIGENTE, ANULADO = 'VIGENTE', 'ANULADO'
+
+    fecha = models.DateField(db_index=True)
+    fecha_hora = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name='egresos_caja')
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    concepto = models.CharField(max_length=200)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    tecnico = models.ForeignKey('taller.Tecnico', null=True, blank=True, on_delete=models.SET_NULL, related_name='egresos_caja')
+    adelanto = models.OneToOneField('taller.AdelantoTecnico', null=True, blank=True, on_delete=models.SET_NULL, related_name='egreso_caja')
+    consumo = models.OneToOneField('taller.ConsumoTecnico', null=True, blank=True, on_delete=models.SET_NULL, related_name='egreso_caja')
+    estado = models.CharField(max_length=10, default=VIGENTE, db_index=True)
+    anulado_por = models.ForeignKey(Usuario, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    anulado_en = models.DateTimeField(null=True, blank=True)
+    motivo_anulacion = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['-fecha_hora']
+        verbose_name = 'Egreso de caja'
+        verbose_name_plural = 'Egresos de caja'
+
+    @property
+    def afecta_caja(self):
+        """Un producto a cuenta no saca plata de la caja: sale mercadería."""
+        return self.tipo != self.PRODUCTO_TALLER
+
+    @property
+    def a_cuenta_taller(self):
+        return self.tipo in (self.TALLER, self.PRODUCTO_TALLER)
+
+    def __str__(self):
+        return f'{self.fecha} · {self.get_tipo_display()} · ${self.monto} ({self.usuario})'

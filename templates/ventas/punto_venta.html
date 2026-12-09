@@ -1240,6 +1240,10 @@
                         <i class="bi bi-box-seam"></i>
                         <span>Productos <small class="text-muted">(F2)</small></span>
                     </a>
+                    <a href="#" class="action-btn" onclick="showEgresosModal(event)">
+                        <i class="bi bi-box-arrow-up text-danger"></i>
+                        <span>Egresos</span>
+                    </a>
                     <a href="#" class="action-btn" onclick="showSriMonitorModal(event)">
                         <i class="bi bi-activity text-primary"></i>
                         <span>Monitor SRI</span>
@@ -1866,6 +1870,70 @@
     </div>
 </div>
 
+<!-- Modal: Egresos de caja -->
+<style>
+.eg-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:12px}
+.eg-seg button{border:1px solid #dee2e6;background:#fff;border-radius:10px;padding:8px 6px;font-size:.82rem;font-weight:600;line-height:1.2}
+.eg-seg button.active{background:#dc3545;color:#fff;border-color:#dc3545}
+.eg-seg button.taller.active{background:#fd7e14;border-color:#fd7e14}
+.eg-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eee;font-size:.85rem}
+.eg-fila .eg-m{margin-left:auto;font-weight:700;white-space:nowrap}
+.eg-fila.anulado{opacity:.5;text-decoration:line-through}
+.eg-res{border:1px solid #dee2e6;border-radius:10px;padding:8px 10px;margin-top:6px;cursor:pointer;font-size:.85rem}
+.eg-res:hover{background:#f8f9fa}
+</style>
+<div class="modal fade" id="egresosModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-box-arrow-up text-danger me-2"></i>Egresos de caja</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="eg-seg" id="egTipos">
+                    <button type="button" data-t="GASTO" class="active">Gasto del local</button>
+                    <button type="button" data-t="COMPRA">Compra / proveedor</button>
+                    <button type="button" data-t="RETIRO">Retiro / otro</button>
+                    <button type="button" data-t="TALLER" class="taller">Dinero a cuenta de un técnico</button>
+                    <button type="button" data-t="PRODUCTO_TALLER" class="taller">Producto a cuenta de un técnico</button>
+                </div>
+                <div class="row g-2">
+                    <div class="col-12" id="egTecnicoWrap" style="display:none">
+                        <label class="form-label small mb-1">Técnico al que se le anota (se le descuenta en su liquidación)</label>
+                        <select class="form-select" id="egTecnico"></select>
+                    </div>
+                    <div class="col-12" id="egProductoWrap" style="display:none">
+                        <label class="form-label small mb-1">Producto que sale del local</label>
+                        <input type="text" class="form-control" id="egProdBuscar" placeholder="Buscar por nombre o código..." autocomplete="off">
+                        <div id="egProdRes"></div>
+                        <div id="egProdSel" class="alert alert-warning py-2 mt-2 mb-0" style="display:none"></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1" id="egConceptoLbl">En qué se gastó</label>
+                        <input type="text" class="form-control" id="egConcepto" maxlength="200" autocomplete="off">
+                    </div>
+                    <div class="col-6" id="egMontoWrap">
+                        <label class="form-label small mb-1">Monto</label>
+                        <div class="input-group"><span class="input-group-text">$</span><input type="number" class="form-control" id="egMonto" step="0.01" min="0.01" inputmode="decimal"></div>
+                    </div>
+                    <div class="col-6" id="egCantWrap" style="display:none">
+                        <label class="form-label small mb-1">Cantidad</label>
+                        <input type="number" class="form-control" id="egCant" step="1" min="1" value="1" inputmode="decimal">
+                    </div>
+                </div>
+                <div class="d-grid mt-3"><button type="button" class="btn btn-danger" id="egGuardar">Registrar egreso</button></div>
+                <div class="small text-muted mt-2" id="egAyuda"></div>
+                <hr>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <h6 class="mb-0" id="egListaTit">Egresos de hoy</h6>
+                    <span class="fw-bold text-danger" id="egTotal"></span>
+                </div>
+                <div id="egLista"><div class="text-muted small py-2">Cargando...</div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: Monitor SRI -->
 <div class="modal fade" id="sriMonitorModal" tabindex="-1">
     <div class="modal-dialog modal-xl">
@@ -1890,6 +1958,11 @@
 
 <div class="quick-access-menu">
     <div class="quick-access-options" id="quickAccessOptions">
+        <a href="#" class="quick-access-btn" onclick="showEgresosModal(event)">
+            <i class="bi bi-box-arrow-up text-danger"></i>
+            <span>Egresos</span>
+        </a>
+
         <a href="#" class="quick-access-btn" onclick="showSriMonitorModal(event)">
             <i class="bi bi-activity text-primary"></i>
             <span>Monitor SRI</span>
@@ -4533,8 +4606,15 @@
         if (!ls.length) cont.innerHTML = '<div class="text-muted small py-3 text-center">Todavía no hay nada. Busca un repuesto arriba y tócalo para agregarlo.</div>';
         else cont.innerHTML = ls.map((l, i) => `
             <div class="nota-linea">
+                ${(l.es_editable || l.es_personalizable) ? `
+                <div class="nl-nombre">
+                    <input type="text" class="form-control form-control-sm mb-1 fw-bold" value="${escapeHtml(l.name)}" data-e="name" data-i="${i}" placeholder="Nombre">
+                    <div class="d-flex align-items-center gap-2"><span class="badge ${l.type === 'service' ? 'bg-warning text-dark' : 'bg-success'}">${l.type === 'service' ? 'SERVICIO EDITABLE' : 'PRODUCTO EDITABLE'}</span>
+                        <div class="input-group input-group-sm" style="max-width:130px"><span class="input-group-text">$</span><input type="number" class="form-control" step="0.01" min="0" value="${Number(l.price)}" data-e="price" data-i="${i}"></div></div>
+                    ${l.technician_name ? '<small>Téc.: ' + escapeHtml(l.technician_name) + '</small>' : ''}
+                </div>` : `
                 <div class="nl-nombre">${l.type === 'service' ? '<i class="bi bi-tools text-primary"></i> ' : ''}${escapeHtml(l.name)}
-                    <small>${escapeHtml(l.code || '')} · ${money(l.price)} c/u${l.technician_name ? ' · Téc.: ' + escapeHtml(l.technician_name) : ''}</small></div>
+                    <small>${escapeHtml(l.code || '')} · ${money(l.price)} c/u${l.technician_name ? ' · Téc.: ' + escapeHtml(l.technician_name) : ''}</small></div>`}
                 <div class="nl-qty"><button type="button" data-a="menos" data-i="${i}">−</button><b>${l.quantity}</b><button type="button" data-a="mas" data-i="${i}">+</button></div>
                 <div class="nl-total">${money(Number(l.price) * Number(l.quantity))}</div>
                 <button type="button" class="nl-x" data-a="quitar" data-i="${i}" title="Quitar"><i class="bi bi-x"></i></button>
@@ -4550,6 +4630,17 @@
         if (b.dataset.a === 'mas') l.quantity = Math.min(999, l.quantity + 1);
         if (b.dataset.a === 'menos') l.quantity = Math.max(1, l.quantity - 1);
         if (b.dataset.a === 'quitar') nota.lineas.splice(i, 1);
+        pintarLineas(); programarGuardado();
+    });
+
+    // Nombre y precio de ítems editables: se corrigen sin repintar para no perder el foco
+    $('notaLineas').addEventListener('change', (e) => {
+        const inp = e.target.closest('input[data-e]');
+        if (!inp) return;
+        const l = nota.lineas[+inp.dataset.i];
+        if (!l) return;
+        if (inp.dataset.e === 'name') l.name = inp.value.trim() || l.name;
+        else l.price = Math.max(0, parseFloat(inp.value) || 0);
         pintarLineas(); programarGuardado();
     });
 
@@ -4609,10 +4700,9 @@
         } else {
             const tid = $('notaTecnico').value;
             if (!tid) { showToast('Elige primero el técnico que hará el servicio', 'warning'); $('notaTecnico').focus(); return; }
-            if (x.es_personalizable) { showToast('Los servicios editables se agregan directo en el POS (piden PIN).', 'warning'); return; }
             const tec = (typeof technicians !== 'undefined' ? technicians : []).find(t => String(t.id) === String(tid));
             nota.lineas.push({ type: 'service', id: x.id, code: x.codigo, name: x.nombre, price: x.precio_total, quantity: 1,
-                incluye_iva: !!x.incluye_iva, es_personalizable: false, technician_id: Number(tid), technician_name: tec ? tec.nombre : null });
+                incluye_iva: !!x.incluye_iva, es_personalizable: !!x.es_personalizable, technician_id: Number(tid), technician_name: tec ? tec.nombre : null });
         }
         pintarLineas(); programarGuardado();
         $('notaBuscar').value = ''; $('notaResultados').innerHTML = ''; $('notaBuscar').focus();
@@ -4699,7 +4789,13 @@
     });
 
     // ---------- Trasladar al POS ----------
-    async function trasladar() {
+    function trasladar() {
+        if (!nota) return;
+        // Los servicios editables piden PIN en el POS; aquí también, una sola vez al trasladar
+        if (nota.lineas.some(l => l.type === 'service' && l.es_personalizable) && typeof requestPin === 'function') requestPin(trasladarAhora);
+        else trasladarAhora();
+    }
+    async function trasladarAhora() {
         if (!nota) return;
         if (!nota.lineas.length) { showToast('La nota está vacía', 'warning'); return; }
         if (cart.length && !confirm('El carrito del POS tiene artículos. Si trasladas esta nota se reemplazará el carrito actual. ¿Continuar?')) return;
@@ -4715,8 +4811,10 @@
                         const d = await (await fetch(`/ventas/api/buscar-producto/?codigo=${encodeURIComponent(l.code)}`, { credentials: 'same-origin' })).json();
                         if (d.success && d.producto) {
                             const p = d.producto;
-                            if (Math.abs(Number(p.precio) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(p.precio)}`);
-                            it.id = p.id; it.code = p.codigo; it.name = p.nombre; it.price = p.precio; it.stock = p.stock;
+                            const editable = !!(l.es_editable || p.es_editable);
+                            if (!editable && Math.abs(Number(p.precio) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(p.precio)}`);
+                            it.id = p.id; it.code = p.codigo; it.stock = p.stock;
+                            if (!editable) { it.name = p.nombre; it.price = p.precio; }   // editable: se respeta lo que se escribió en la nota
                             it.incluye_iva = p.incluye_iva; it.es_editable = !!p.es_editable; it.category = p.categoria || l.category;
                             if (p.stock <= 0) { avisos.push(`${l.name}: sin stock, no se trasladó`); continue; }
                             if (it.quantity > p.stock) { avisos.push(`${l.name}: solo hay ${p.stock} en stock`); it.quantity = Math.floor(p.stock); }
@@ -4725,8 +4823,10 @@
                         const d = await (await fetch(`/ventas/api/servicios/?q=${encodeURIComponent(l.code || l.name)}`, { credentials: 'same-origin' })).json();
                         const sv = (d.servicios || []).find(x => x.id === l.id);
                         if (sv) {
-                            if (Math.abs(Number(sv.precio_total) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(sv.precio_total)}`);
-                            it.price = sv.precio_total; it.incluye_iva = !!sv.incluye_iva; it.es_personalizable = !!sv.es_personalizable;
+                            const editableSv = !!(l.es_personalizable || sv.es_personalizable);
+                            if (!editableSv && Math.abs(Number(sv.precio_total) - Number(l.price)) > 0.005) avisos.push(`${l.name}: precio ${money(l.price)} → ${money(sv.precio_total)}`);
+                            if (!editableSv) it.price = sv.precio_total;
+                            it.incluye_iva = !!sv.incluye_iva; it.es_personalizable = !!sv.es_personalizable;
                         } else avisos.push(`${l.name}: no se pudo verificar el precio`);
                     }
                 } catch (err) { avisos.push(`${l.name}: no se pudo verificar el precio`); if (l.type === 'product') it.stock = 9999; }
@@ -4760,6 +4860,129 @@
 
     cargarBurbujas();
     setInterval(() => { if (!document.hidden && !nota) cargarBurbujas(); }, 30000);   // otras cajas/dispositivos
+})();
+</script>
+
+<script>
+/* ===================== EGRESOS DE CAJA =====================
+   Cada egreso queda a nombre de quien lo registra y resta de la caja diaria. Si se anota a un técnico,
+   se descuenta en su próxima liquidación (adelanto o producto a cuenta). */
+(function () {
+    const el = document.getElementById('egresosModal');
+    if (!el) return;
+    const modal = new bootstrap.Modal(el);
+    const $ = (id) => document.getElementById(id);
+    const money = (n) => '$' + Number(n || 0).toFixed(2);
+    const hdr = () => ({ 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() });
+    let tipo = 'GASTO', producto = null, tecnicosOk = false, buscarT = null, enviando = false;
+
+    const TEXTOS = {
+        GASTO: ['En qué se gastó', 'Ej.: agua, bolsas de basura, pasaje...', 'Sale de la caja de hoy a tu nombre.'],
+        COMPRA: ['Qué se compró y a quién', 'Ej.: lubricante a proveedor X', 'Sale de la caja de hoy a tu nombre.'],
+        RETIRO: ['Motivo del retiro', 'Ej.: depósito, cambio de billetes...', 'Sale de la caja de hoy a tu nombre.'],
+        TALLER: ['Para qué es el dinero', 'Ej.: adelanto, almuerzo, repuesto que compró', 'Sale de la caja y queda como adelanto del técnico: se le descuenta al liquidarlo.'],
+        PRODUCTO_TALLER: ['Motivo / detalle', 'Ej.: lo usó en la moto de un cliente', 'No sale efectivo: baja el inventario y queda como deuda del técnico para descontarle.']
+    };
+
+    function setTipo(t) {
+        tipo = t;
+        el.querySelectorAll('#egTipos button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+        const esTec = t === 'TALLER' || t === 'PRODUCTO_TALLER', esProd = t === 'PRODUCTO_TALLER';
+        $('egTecnicoWrap').style.display = esTec ? '' : 'none';
+        $('egProductoWrap').style.display = esProd ? '' : 'none';
+        $('egMontoWrap').style.display = esProd ? 'none' : '';
+        $('egCantWrap').style.display = esProd ? '' : 'none';
+        $('egConceptoLbl').textContent = TEXTOS[t][0];
+        $('egConcepto').placeholder = TEXTOS[t][1];
+        $('egAyuda').textContent = TEXTOS[t][2];
+        if (esTec) cargarTecnicos();
+    }
+    el.querySelector('#egTipos').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) setTipo(b.dataset.t); });
+
+    async function cargarTecnicos() {
+        if (tecnicosOk) return;
+        try {
+            const d = await (await fetch('/ventas/api/tecnicos/', { credentials: 'same-origin' })).json();
+            $('egTecnico').innerHTML = '<option value="">Elige el técnico...</option>' +
+                (d.tecnicos || []).map(t => `<option value="${t.id}">${escapeHtml(t.nombre)}</option>`).join('');
+            tecnicosOk = true;
+        } catch (e) { showToast('No se pudo cargar la lista de técnicos', 'error'); }
+    }
+
+    $('egProdBuscar').addEventListener('input', () => {
+        clearTimeout(buscarT);
+        buscarT = setTimeout(async () => {
+            const q = $('egProdBuscar').value.trim();
+            if (q.length < 2) { $('egProdRes').innerHTML = ''; return; }
+            try {
+                const d = await (await fetch(`/ventas/api/productos/?q=${encodeURIComponent(q)}&limit=8`, { credentials: 'same-origin' })).json();
+                const ps = d.productos || [];
+                $('egProdRes').innerHTML = ps.map((p, i) => `<div class="eg-res" data-i="${i}"><b>${escapeHtml(p.nombre)}</b> <span class="text-muted">${escapeHtml(p.codigo)} · stock ${p.stock} · ${money(p.precio)}</span></div>`).join('') || '<div class="text-muted small mt-1">No se encontró.</div>';
+                $('egProdRes')._d = ps;
+            } catch (e) { /* sin conexión */ }
+        }, 250);
+    });
+    $('egProdRes').addEventListener('click', (e) => {
+        const r = e.target.closest('.eg-res'); if (!r) return;
+        producto = $('egProdRes')._d[+r.dataset.i];
+        $('egProdRes').innerHTML = ''; $('egProdBuscar').value = '';
+        $('egProdSel').style.display = ''; $('egProdSel').innerHTML = `<b>${escapeHtml(producto.nombre)}</b> · precio ${money(producto.precio)} · stock ${producto.stock}`;
+        if (!$('egConcepto').value) $('egConcepto').value = producto.nombre;
+    });
+
+    function limpiar() {
+        producto = null; $('egProdSel').style.display = 'none'; $('egProdRes').innerHTML = '';
+        ['egConcepto', 'egMonto', 'egProdBuscar'].forEach(i => $(i).value = ''); $('egCant').value = 1;
+    }
+
+    $('egGuardar').addEventListener('click', async () => {
+        if (enviando) return;
+        const body = { tipo, concepto: $('egConcepto').value.trim() };
+        if (tipo === 'TALLER' || tipo === 'PRODUCTO_TALLER') body.tecnico_id = $('egTecnico').value;
+        if (tipo === 'PRODUCTO_TALLER') {
+            if (!producto) { showToast('Elige el producto que sale', 'warning'); return; }
+            body.producto_id = producto.id; body.cantidad = $('egCant').value; body.precio_unitario = producto.precio;
+        } else body.monto = $('egMonto').value;
+        if (!confirm(tipo === 'PRODUCTO_TALLER' ? 'Se descuenta del inventario y queda anotado al técnico. ¿Registrar?' :
+            `Se registra una salida de ${money(body.monto)} de la caja${body.tecnico_id ? ' a cuenta del técnico' : ''}. ¿Registrar?`)) return;
+        enviando = true; $('egGuardar').disabled = true;
+        try {
+            const r = await fetch('/ventas/api/egresos/crear/', { method: 'POST', credentials: 'same-origin', headers: hdr(), body: JSON.stringify(body) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.success) { showToast(d.message || 'No se pudo registrar', 'error'); }
+            else { showToast(d.message, 'success'); limpiar(); cargarLista(); }
+        } catch (e) { showToast('Sin conexión: no se registró', 'error'); }
+        enviando = false; $('egGuardar').disabled = false;
+    });
+
+    async function cargarLista() {
+        try {
+            const d = await (await fetch('/ventas/api/egresos/', { credentials: 'same-origin' })).json();
+            $('egListaTit').textContent = d.es_admin ? 'Egresos de hoy (todos los vendedores)' : 'Mis egresos de hoy';
+            $('egTotal').textContent = 'Sale de caja: ' + money(d.total_caja);
+            $('egLista').innerHTML = d.egresos.length ? d.egresos.map(e => `
+                <div class="eg-fila ${e.anulado ? 'anulado' : ''}">
+                    <div><b>${escapeHtml(e.concepto)}</b><br><small class="text-muted">${escapeHtml(e.tipo_txt)}${e.tecnico ? ' · ' + escapeHtml(e.tecnico) : ''} · ${escapeHtml(e.vendedor)} · ${e.hora}${e.anulado ? ' · ANULADO: ' + escapeHtml(e.motivo_anulacion) : ''}${e.afecta_caja ? '' : ' · no sale efectivo'}</small></div>
+                    <div class="eg-m">${money(e.monto)}</div>
+                    ${d.es_admin && !e.anulado ? `<button class="btn btn-outline-secondary btn-sm py-0" data-anular="${e.id}">Anular</button>` : ''}
+                </div>`).join('') : '<div class="text-muted small py-2">Todavía no hay egresos hoy.</div>';
+        } catch (e) { $('egLista').innerHTML = '<div class="text-danger small">No se pudo cargar la lista.</div>'; }
+    }
+    $('egLista').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-anular]'); if (!b) return;
+        const motivo = prompt('Motivo de la anulación:'); if (!motivo) return;
+        const r = await fetch(`/ventas/api/egresos/${b.dataset.anular}/anular/`, { method: 'POST', credentials: 'same-origin', headers: hdr(), body: JSON.stringify({ motivo }) });
+        const d = await r.json().catch(() => ({}));
+        showToast(d.message || 'No se pudo anular', r.ok && d.success ? 'success' : 'error');
+        cargarLista();
+    });
+
+    window.showEgresosModal = function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        const op = document.getElementById('quickAccessOptions');
+        if (op && op.classList.contains('show') && typeof toggleQuickAccess === 'function') toggleQuickAccess();   // cierra el menú flotante si estaba abierto
+        setTipo(tipo); cargarLista(); modal.show();
+    };
 })();
 </script>
 {% endblock %}

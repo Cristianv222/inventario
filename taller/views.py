@@ -2948,55 +2948,17 @@ def registrar_consumo(request, pk):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'Método no permitido'}, status=405)
     tecnico = get_object_or_404(Tecnico, pk=pk)
-    from .models import ConsumoTecnico
-    from inventario.models import MovimientoInventario
-    from django.db.models import F
+    from .consumos import anotar_consumo, ConsumoError
     try:
         data = json.loads(request.body) if request.body else {}
     except Exception:
         data = request.POST
     try:
-        cantidad = Decimal(str(data.get('cantidad') or '0'))
-    except (InvalidOperation, ValueError):
-        cantidad = Decimal('0')
-    if cantidad <= 0:
-        return JsonResponse({'success': False, 'message': 'La cantidad debe ser mayor a 0.'}, status=400)
-
-    with transaction.atomic():
-        producto = Producto.objects.select_for_update().filter(pk=data.get('producto_id'), activo=True).first()
-        if not producto:
-            return JsonResponse({'success': False, 'message': 'Producto no encontrado o inactivo.'}, status=400)
-        if producto.stock_actual < cantidad:
-            return JsonResponse({
-                'success': False,
-                'message': f'Stock insuficiente de "{producto.nombre}": hay {producto.stock_actual}.'
-            }, status=400)
-        try:
-            precio = Decimal(str(data.get('precio_unitario') or producto.precio_venta))
-        except (InvalidOperation, ValueError):
-            precio = producto.precio_venta
-        if precio < 0:
-            return JsonResponse({'success': False, 'message': 'El precio no es válido.'}, status=400)
-        total = (cantidad * precio).quantize(Decimal('0.01'))
-        usuario = request.user if request.user.is_authenticated else None
-
-        consumo = ConsumoTecnico.objects.create(
-            tecnico=tecnico, producto=producto, cantidad=cantidad,
-            precio_unitario=precio, total=total,
-            descripcion=(data.get('descripcion') or '').strip(),
-            usuario_registro=usuario,
-        )
-        stock_ant = producto.stock_actual
-        # update() para no disparar la señal de "ajuste automático": el movimiento se registra aquí
-        Producto.objects.filter(pk=producto.pk).update(stock_actual=F('stock_actual') - cantidad)
-        MovimientoInventario.objects.create(
-            producto=producto, usuario=usuario, tipo_movimiento='SALIDA',
-            cantidad=cantidad, stock_anterior=stock_ant, stock_nuevo=stock_ant - cantidad,
-            precio_unitario=precio,
-            motivo=f'Consumo a cuenta del técnico {tecnico.get_nombre_completo()}',
-            referencia=f'CONSUMO-TEC-{consumo.pk}',
-        )
-    return JsonResponse({'success': True, 'message': f'{producto.nombre} x{cantidad} anotado a {tecnico.nombres} (${total}).'})
+        c = anotar_consumo(tecnico, data.get('producto_id'), data.get('cantidad'),
+                           data.get('precio_unitario'), data.get('descripcion'), request.user)
+    except ConsumoError as e:
+        return JsonResponse({'success': False, 'message': str(e)}, status=400)
+    return JsonResponse({'success': True, 'message': f'{c.producto.nombre} x{c.cantidad} anotado a {tecnico.nombres} (${c.total}).'})
 
 
 @admin_requerido
@@ -3004,30 +2966,11 @@ def anular_consumo(request, pk):
     """Anula un consumo aún no cobrado y devuelve el producto al stock."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'Método no permitido'}, status=405)
-    from .models import ConsumoTecnico
-    from inventario.models import MovimientoInventario
-    from django.db.models import F
-    with transaction.atomic():
-        c = ConsumoTecnico.objects.select_for_update().select_related('producto', 'tecnico').filter(pk=pk).first()
-        if not c:
-            return JsonResponse({'success': False, 'message': 'Consumo no encontrado.'}, status=404)
-        if c.anulado:
-            return JsonResponse({'success': False, 'message': 'Este consumo ya está anulado.'}, status=400)
-        if c.abonado > 0 or c.liquidado:
-            return JsonResponse({'success': False, 'message': 'No se puede anular: ya fue descontado (total o parcialmente) en un pago.'}, status=400)
-        prod = Producto.objects.select_for_update().get(pk=c.producto_id)
-        stock_ant = prod.stock_actual
-        Producto.objects.filter(pk=prod.pk).update(stock_actual=F('stock_actual') + c.cantidad)
-        MovimientoInventario.objects.create(
-            producto=prod, usuario=request.user if request.user.is_authenticated else None,
-            tipo_movimiento='ENTRADA', cantidad=c.cantidad,
-            stock_anterior=stock_ant, stock_nuevo=stock_ant + c.cantidad,
-            precio_unitario=c.precio_unitario,
-            motivo=f'Anulación de consumo a cuenta de {c.tecnico.get_nombre_completo()}',
-            referencia=f'CONSUMO-TEC-{c.pk}-ANULADO',
-        )
-        c.anulado = True
-        c.save(update_fields=['anulado'])
+    from .consumos import anular_consumo_obj, ConsumoError
+    try:
+        anular_consumo_obj(pk, request.user)
+    except ConsumoError as e:
+        return JsonResponse({'success': False, 'message': str(e)}, status=404 if 'no encontrado' in str(e) else 400)
     return JsonResponse({'success': True, 'message': 'Consumo anulado y producto devuelto al inventario.'})
 
 

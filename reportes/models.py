@@ -327,7 +327,11 @@ class CierreDiario(models.Model):
             + self.total_ventas_online
             + self.total_ordenes_taller
         )
-        self.total_egresos = Decimal('0.00')
+        # Egresos registrados desde el POS (los de producto a cuenta no sacan efectivo)
+        from ventas.models import EgresoCaja
+        self.total_egresos = EgresoCaja.objects.filter(
+            fecha=self.fecha, estado=EgresoCaja.VIGENTE
+        ).exclude(tipo=EgresoCaja.PRODUCTO_TALLER).aggregate(t=Sum('monto'))['t'] or Decimal('0.00')
         self.saldo_final = self.saldo_inicial + self.total_ingresos - self.total_egresos
 
         # ── Diferencia efectivo (si ya hay conteo físico) ─────────

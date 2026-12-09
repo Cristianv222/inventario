@@ -811,6 +811,16 @@ def caja_diaria(request):
     # Gastos del día
     gastos_dia = GastoDiario.objects.filter(fecha=fecha).order_by('-fecha_creacion')
 
+    # Egresos de caja registrados desde el POS (por vendedor)
+    from ventas.models import EgresoCaja
+    egresos_dia = list(EgresoCaja.objects.filter(fecha=fecha).select_related('usuario', 'tecnico').order_by('-fecha_hora'))
+    egresos_por_vendedor = {}
+    for e in egresos_dia:
+        if e.estado == EgresoCaja.VIGENTE:
+            fila = egresos_por_vendedor.setdefault(e.usuario_id, {'nombre': e.usuario.get_full_name() or str(e.usuario), 'caja': Decimal('0'), 'producto': Decimal('0')})
+            fila['caja' if e.afecta_caja else 'producto'] += e.monto
+    egresos_a_taller = sum((e.monto for e in egresos_dia if e.estado == EgresoCaja.VIGENTE and e.a_cuenta_taller), Decimal('0'))
+
     # Desglose de billetes existente
     desglose = cierre.desglose_billetes.all().order_by('-denominacion')
 
@@ -849,6 +859,9 @@ def caja_diaria(request):
         'pedidos_dia': pedidos_dia,
         'ordenes_dia': ordenes_dia,
         'gastos_dia': gastos_dia,
+        'egresos_dia': egresos_dia,
+        'egresos_por_vendedor': list(egresos_por_vendedor.values()),
+        'egresos_a_taller': egresos_a_taller,
         'desglose': desglose,
         'metodos_pago': metodos_pago,
         'comparativo': comparativo,

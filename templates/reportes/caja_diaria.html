@@ -227,6 +227,13 @@
         {% endif %}
         <div class="col-6 col-lg-2">
             <div class="rp-stat">
+                <div class="rp-stat-icon yellow"><i class="fas fa-arrow-up"></i></div>
+                <div class="rp-stat-val" style="color:var(--vp-red)">${{ cierre.total_egresos|floatformat:2 }}</div>
+                <div class="rp-stat-label">Egresos de caja</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-2">
+            <div class="rp-stat">
                 <div class="rp-stat-icon green"><i class="fas fa-flag-checkered"></i></div>
                 <div class="rp-stat-val" style="color:{% if cierre.saldo_final >= 0 %}var(--vp-green){% else %}var(--vp-red){% endif %}">
                     ${{ cierre.saldo_final|floatformat:2 }}
@@ -276,6 +283,9 @@
             {% endif %}
             <button class="rp-tab" onclick="showTab('gastos',this)">
                 <i class="fas fa-receipt me-1"></i>Gastos ({{ gastos_dia.count }})
+            </button>
+            <button class="rp-tab" onclick="showTab('egresos',this)">
+                <i class="fas fa-arrow-up me-1"></i>Egresos ({{ egresos_dia|length }})
             </button>
             <button class="rp-tab" onclick="showTab('desglose',this)">
                 <i class="fas fa-money-bill-wave me-1"></i>Conteo de Caja
@@ -376,6 +386,31 @@
             </div>
 
             <!-- CONTEO DE BILLETES -->
+            <div id="tab-egresos" style="display:none;">
+                {% if egresos_por_vendedor %}
+                <div class="p-3 border-bottom">
+                    <div class="fw-semibold mb-2" style="font-size:.85rem;">Por vendedor</div>
+                    <div class="table-responsive"><table class="table table-sm mb-0">
+                        <thead><tr><th>Vendedor</th><th class="text-end">Sale de caja</th><th class="text-end">Producto a cuenta</th></tr></thead>
+                        <tbody>{% for f in egresos_por_vendedor %}<tr><td>{{ f.nombre }}</td><td class="text-end">${{ f.caja|floatformat:2 }}</td><td class="text-end">${{ f.producto|floatformat:2 }}</td></tr>{% endfor %}</tbody>
+                    </table></div>
+                    {% if egresos_a_taller %}<div class="small mt-2" style="color:var(--vp-gray-500);">De esto, <b>${{ egresos_a_taller|floatformat:2 }}</b> quedó anotado a técnicos para descontarles en su liquidación.</div>{% endif %}
+                </div>
+                {% endif %}
+                {% for e in egresos_dia %}
+                <div class="rp-tx" {% if e.estado == 'ANULADO' %}style="opacity:.5;text-decoration:line-through;"{% endif %}>
+                    <div class="rp-tx-dot gasto"><i class="fas fa-arrow-up"></i></div>
+                    <div class="rp-tx-body">
+                        <strong>{{ e.concepto }}</strong>
+                        <small>{{ e.get_tipo_display }}{% if e.tecnico %} · {{ e.tecnico.nombres }} {{ e.tecnico.apellidos }}{% endif %} · {{ e.usuario.get_full_name|default:e.usuario }} · {{ e.fecha_hora|time:"H:i" }}{% if e.estado == 'ANULADO' %} · ANULADO: {{ e.motivo_anulacion }}{% endif %}</small>
+                    </div>
+                    <div class="text-end"><div class="rp-tx-amount neg">${{ e.monto|floatformat:2 }}</div>{% if not e.afecta_caja %}<span class="badge bg-secondary" style="font-size:.65rem;">no sale efectivo</span>{% endif %}</div>
+                </div>
+                {% empty %}
+                <div class="rp-empty"><i class="fas fa-arrow-up"></i><p>Sin egresos registrados desde el POS</p></div>
+                {% endfor %}
+            </div>
+
             <div id="tab-desglose" style="display:none;">
                 <div style="padding:1.25rem 1.25rem .5rem;border-bottom:1px solid var(--vp-gray-100);">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">

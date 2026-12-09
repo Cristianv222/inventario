@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import auditoria_views
 from . import notas_views
+from . import egresos_views
 
 app_name = 'ventas'
 
@@ -12,6 +13,9 @@ urlpatterns = [
     path('auditoria/', auditoria_views.auditoria_ventas, name='auditoria_ventas'),
     path('pos/procesar/', views.api_procesar_venta_pos, name='api_procesar_venta_pos'),
     # Notas de venta (burbujas del POS)
+    path('api/egresos/', egresos_views.api_egresos_hoy, name='api_egresos_hoy'),
+    path('api/egresos/crear/', egresos_views.api_egreso_crear, name='api_egreso_crear'),
+    path('api/egresos/<int:egreso_id>/anular/', egresos_views.api_egreso_anular, name='api_egreso_anular'),
     path('api/notas/', notas_views.api_notas_lista, name='api_notas_lista'),
     path('api/notas/crear/', notas_views.api_nota_crear, name='api_nota_crear'),
     path('api/notas/<int:nota_id>/', notas_views.api_nota_detalle, name='api_nota_detalle'),
