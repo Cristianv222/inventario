@@ -202,8 +202,10 @@ def dashboard_reportes(request):
     ).order_by('dia')
     dias_data = list(ventas_diarias_mes)
     max_dia = max((d['total'] for d in dias_data), default=1) or 1
+    BAR_MAX_PX = 68
     for d in dias_data:
         d['pct'] = int((d['total'] / max_dia) * 100)
+        d['px'] = max(int((d['total'] / max_dia) * BAR_MAX_PX), 3)
 
     context = {
         'active_page': 'reportes',
@@ -1225,8 +1227,10 @@ def estadisticas_ventas(request):
 
     dias_data = list(ventas_por_dia)
     max_dia = max((d['total'] for d in dias_data), default=Decimal('1')) or Decimal('1')
+    _BAR_PX = 68
     for d in dias_data:
         d['pct'] = int((d['total'] / max_dia) * 100)
+        d['px'] = max(int((d['total'] / max_dia) * _BAR_PX), 3)
 
     context = {
         'active_page': 'reportes',

@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="container py-3" style="max-width:860px">
+
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="fw-bold mb-0"><i class="bi bi-journal-bookmark me-2 text-primary"></i>{{ titulo }}</h2>
+      <div class="text-muted small">{{ asiento.glosa }}</div>
+    </div>
+    <a href="{% url 'finanzas:asientos' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Asientos
+    </a>
+  </div>
+
+  <!-- Cabecera -->
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-sm-3">
+          <div class="text-muted small fw-semibold mb-1">Número</div>
+          <div class="fw-bold">{{ asiento.numero|default:"s/n" }}</div>
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small fw-semibold mb-1">Fecha</div>
+          <div>{{ asiento.fecha|date:"d/m/Y" }}</div>
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small fw-semibold mb-1">Origen</div>
+          <span class="badge bg-light text-dark border">{{ asiento.get_origen_display }}</span>
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small fw-semibold mb-1">Estado</div>
+          {% if asiento.estado == 'MAYORIZADO' %}
+            <span class="badge bg-success">Mayorizado</span>
+          {% elif asiento.estado == 'BORRADOR' %}
+            <span class="badge bg-warning text-dark">Borrador</span>
+          {% else %}
+            <span class="badge bg-secondary">Anulado</span>
+          {% endif %}
+        </div>
+        {% if asiento.referencia_tipo %}
+        <div class="col-sm-6">
+          <div class="text-muted small fw-semibold mb-1">Referencia</div>
+          <div class="text-muted small">{{ asiento.referencia_tipo }} #{{ asiento.referencia_id }}</div>
+        </div>
+        {% endif %}
+        {% if asiento.usuario %}
+        <div class="col-sm-6">
+          <div class="text-muted small fw-semibold mb-1">Registrado por</div>
+          <div class="small">{{ asiento.usuario }}</div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Líneas del asiento -->
+  <div class="card shadow-sm">
+    <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+      <span><i class="bi bi-table me-1"></i>Partidas</span>
+      {% if not asiento.cuadrado %}
+        <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>¡No cuadra!</span>
+      {% else %}
+        <span class="badge bg-success"><i class="bi bi-check2-circle me-1"></i>Cuadra</span>
+      {% endif %}
+    </div>
+    <div class="card-body p-0">
+      <table class="table table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Código</th>
+            <th>Cuenta</th>
+            <th>Detalle</th>
+            <th class="text-end">Debe</th>
+            <th class="text-end">Haber</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in lineas %}
+          <tr>
+            <td class="text-muted small">{{ l.cuenta.codigo }}</td>
+            <td class="fw-semibold small">{{ l.cuenta.nombre }}</td>
+            <td class="text-muted small">{{ l.detalle|default:"—" }}</td>
+            <td class="text-end {% if l.debe > 0 %}fw-bold{% endif %}">
+              {% if l.debe > 0 %} ${{ l.debe|floatformat:2|intcomma }} {% else %} — {% endif %}
+            </td>
+            <td class="text-end {% if l.haber > 0 %}fw-bold{% endif %}">
+              {% if l.haber > 0 %} ${{ l.haber|floatformat:2|intcomma }} {% else %} — {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="table-light fw-bold">
+          <tr>
+            <td colspan="3" class="text-end">TOTALES</td>
+            <td class="text-end">${{ asiento.total_debe|floatformat:2|intcomma }}</td>
+            <td class="text-end">${{ asiento.total_haber|floatformat:2|intcomma }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

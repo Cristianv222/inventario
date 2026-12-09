@@ -193,12 +193,32 @@ def dashboard(request):
         _op.setdefault('ordenes_abiertas', 0)
         _op.setdefault('taller_hoy', D('0'))
 
+    # --- Checklist contable ---
+    from .models import LineaCredito
+    num_cuentas = CuentaContable.objects.filter(activa=True).count()
+    num_asientos = AsientoContable.objects.filter(estado=AsientoContable.ESTADO_MAYORIZADO).count()
+    periodo_activo = PeriodoContable.objects.filter(cerrado=False).first()
+    cuentas_activo = CuentaContable.objects.filter(tipo='ACTIVO', activa=True).count()
+    cuentas_pasivo = CuentaContable.objects.filter(tipo='PASIVO', activa=True).count()
+    cuentas_patrimonio = CuentaContable.objects.filter(tipo='PATRIMONIO', activa=True).count()
+    hay_apertura = AsientoContable.objects.filter(origen=AsientoContable.ORIGEN_APERTURA).exists()
+
+    checklist = [
+        {'ok': num_cuentas > 0, 'label': f'Plan de cuentas ({num_cuentas} cuentas activas)', 'link': '/admin/finanzas/cuentacontable/'},
+        {'ok': cuentas_activo > 0, 'label': f'Cuentas de activo ({cuentas_activo})', 'link': '/admin/finanzas/cuentacontable/?tipo__exact=ACTIVO'},
+        {'ok': cuentas_pasivo > 0, 'label': f'Cuentas de pasivo ({cuentas_pasivo})', 'link': '/admin/finanzas/cuentacontable/?tipo__exact=PASIVO'},
+        {'ok': cuentas_patrimonio > 0, 'label': f'Cuentas de patrimonio ({cuentas_patrimonio})', 'link': '/admin/finanzas/cuentacontable/?tipo__exact=PATRIMONIO'},
+        {'ok': periodo_activo is not None, 'label': f'Período contable activo ({periodo_activo or "ninguno"})', 'link': 'finanzas:gestion_periodos'},
+        {'ok': hay_apertura, 'label': 'Asiento de apertura de saldos', 'link': 'finanzas:apertura_saldos'},
+        {'ok': num_asientos > 0, 'label': f'{num_asientos} asientos contabilizados', 'link': 'finanzas:asientos'},
+    ]
+
     ctx = {
         'titulo': 'Panel ERP',
-        'num_cuentas': CuentaContable.objects.filter(activa=True).count(),
-        'num_asientos': AsientoContable.objects.filter(
-            estado=AsientoContable.ESTADO_MAYORIZADO).count(),
+        'num_cuentas': num_cuentas,
+        'num_asientos': num_asientos,
         'periodos_abiertos': PeriodoContable.objects.filter(cerrado=False).count(),
+        'checklist': checklist,
         # contabilidad
         'total_ingresos': er['total_ingresos'],
         'total_gastos_cont': er['total_gastos'] + er['total_costos'],
@@ -542,6 +562,68 @@ def cierre_anual(request):
         'anio_actual': hoy.year,
         'anio_anterior': hoy.year - 1,
         'cierres': cierres,
+    })
+
+
+# =========================================================================== #
+#  ASIENTOS CONTABLES — Lista y detalle
+# =========================================================================== #
+
+@login_required
+def asientos(request):
+    """Lista paginada de asientos contables con filtros básicos."""
+    from django.core.paginator import Paginator
+    qs = AsientoContable.objects.prefetch_related('lineas__cuenta').order_by('-fecha', '-id')
+
+    q_origen = request.GET.get('origen', '')
+    q_estado = request.GET.get('estado', '')
+    q_desde = request.GET.get('desde', '')
+    q_hasta = request.GET.get('hasta', '')
+    q_q = request.GET.get('q', '')
+
+    if q_origen:
+        qs = qs.filter(origen=q_origen)
+    if q_estado:
+        qs = qs.filter(estado=q_estado)
+    if q_desde:
+        try:
+            qs = qs.filter(fecha__gte=q_desde)
+        except Exception:
+            pass
+    if q_hasta:
+        try:
+            qs = qs.filter(fecha__lte=q_hasta)
+        except Exception:
+            pass
+    if q_q:
+        qs = qs.filter(models.Q(numero__icontains=q_q) | models.Q(glosa__icontains=q_q))
+
+    paginator = Paginator(qs, 30)
+    page = request.GET.get('page', 1)
+    asientos_page = paginator.get_page(page)
+
+    return render(request, 'finanzas/asientos.html', {
+        'titulo': 'Asientos Contables',
+        'asientos_page': asientos_page,
+        'origenes': AsientoContable.ORIGEN_CHOICES,
+        'estados': AsientoContable.ESTADO_CHOICES,
+        'q_origen': q_origen,
+        'q_estado': q_estado,
+        'q_desde': q_desde,
+        'q_hasta': q_hasta,
+        'q_q': q_q,
+    })
+
+
+@login_required
+def asiento_detalle(request, pk):
+    """Detalle de un asiento contable."""
+    asiento = get_object_or_404(AsientoContable, pk=pk)
+    lineas = asiento.lineas.select_related('cuenta').order_by('id')
+    return render(request, 'finanzas/asiento_detalle.html', {
+        'titulo': f'Asiento {asiento.numero}',
+        'asiento': asiento,
+        'lineas': lineas,
     })
 
 
@@ -893,18 +975,29 @@ def credito_nuevo(request):
             messages.error(request, 'Valores inválidos.')
             return redirect('finanzas:credito_panel')
 
+        fv_str = request.POST.get('fecha_vencimiento', '').strip()
+        fecha_venc = None
+        if fv_str:
+            try:
+                from datetime import datetime as _dt
+                fecha_venc = _dt.strptime(fv_str, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+
         linea, created = LineaCredito.objects.get_or_create(
             cliente=cliente,
             defaults={
                 'limite': limite, 'tasa_interes': tasa, 'activo': True,
                 'usuario_aprobacion': request.user,
                 'notas': request.POST.get('notas', '').strip(),
+                'fecha_vencimiento': fecha_venc,
             }
         )
         if not created:
             linea.limite = limite
             linea.tasa_interes = tasa
             linea.notas = request.POST.get('notas', '').strip()
+            linea.fecha_vencimiento = fecha_venc
             linea.save()
         messages.success(request, f'Línea de crédito {"creada" if created else "actualizada"} para {cliente}.')
         return redirect('finanzas:credito_cliente', pk=linea.pk)

@@ -57,11 +57,11 @@
 .badge-err  { background:#fee2e2; color:#991b1b; }
 
 /* Barras diarias */
-.bar-row { display:flex; align-items:flex-end; gap:3px; height:72px; }
-.bar-col { display:flex; flex-direction:column; align-items:center; flex:1; min-width:0; }
-.bar { background:var(--rp-blue); border-radius:3px 3px 0 0; width:100%; min-height:3px; }
-.bar-lbl { font-size:.55rem; color:var(--rp-muted); margin-top:3px;
-  overflow:hidden; max-width:28px; text-align:center; }
+.bar-row { display:flex; align-items:flex-end; gap:3px; height:88px; border-bottom:1px solid var(--rp-line); padding-bottom:0; }
+.bar-col { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; flex:1; min-width:0; height:100%; }
+.bar { background:var(--rp-blue); border-radius:3px 3px 0 0; width:80%; min-height:3px; }
+.bar-lbl { font-size:.52rem; color:var(--rp-muted); margin-top:4px; flex-shrink:0;
+  overflow:hidden; max-width:30px; text-align:center; white-space:nowrap; }
 
 /* Top list */
 .top-row { display:flex; align-items:center; gap:.6rem; padding:.42rem 0;
@@ -178,8 +178,8 @@
         <div class="bar-row">
           {% for d in ventas_diarias_mes %}
           <div class="bar-col" title="${{ d.total|floatformat:2 }} — {{ d.dia }}">
-            <div class="bar" style="height:{{ d.pct }}%"></div>
-            <div class="bar-lbl">{{ d.dia|slice:"8:" }}</div>
+            <div class="bar" style="height:{{ d.px }}px"></div>
+            <div class="bar-lbl">{{ d.dia|date:"d" }}</div>
           </div>
           {% endfor %}
         </div>

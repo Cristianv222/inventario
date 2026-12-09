@@ -49,6 +49,14 @@
           {% if linea.tasa_interes > 0 %}
           <div class="mt-2 text-muted small text-center">Tasa: {{ linea.tasa_interes }}% mensual</div>
           {% endif %}
+          {% if linea.fecha_vencimiento %}
+          <div class="mt-1 text-muted small text-center">
+            <i class="bi bi-calendar-x me-1"></i>Vence: {{ linea.fecha_vencimiento|date:"d/m/Y" }}
+          </div>
+          {% endif %}
+          <div class="mt-2 text-muted small text-center">
+            Desde: {{ linea.fecha_apertura|date:"d/m/Y" }}
+          </div>
         </div>
       </div>
 

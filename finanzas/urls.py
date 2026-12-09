@@ -17,6 +17,9 @@ urlpatterns = [
     path('periodos/cerrar/', views.cerrar_periodo_view, name='cerrar_periodo'),
     path('periodos/reabrir/', views.reabrir_periodo_view, name='reabrir_periodo'),
     path('cierre-anual/', views.cierre_anual, name='cierre_anual'),
+    # Asientos contables
+    path('asientos/', views.asientos, name='asientos'),
+    path('asientos/<int:pk>/', views.asiento_detalle, name='asiento_detalle'),
     # Gastos fijos
     path('gastos-fijos/', views.gastos_fijos, name='gastos_fijos'),
     # Crédito clientes

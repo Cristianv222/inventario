@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Asientos Contables{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="fw-bold mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>{{ titulo }}</h2>
+      <div class="text-muted small">Libro diario — partida doble</div>
+    </div>
+    <a href="{% url 'finanzas:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>ERP
+    </a>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+      <form method="get" class="row g-2 align-items-end">
+        <div class="col-auto">
+          <input type="text" name="q" value="{{ q_q }}" class="form-control form-control-sm"
+                 placeholder="Número o glosa…" style="width:200px">
+        </div>
+        <div class="col-auto">
+          <select name="origen" class="form-select form-select-sm">
+            <option value="">Todos los orígenes</option>
+            {% for val, label in origenes %}
+              <option value="{{ val }}" {% if q_origen == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-auto">
+          <select name="estado" class="form-select form-select-sm">
+            <option value="">Todos los estados</option>
+            {% for val, label in estados %}
+              <option value="{{ val }}" {% if q_estado == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-auto">
+          <input type="date" name="desde" value="{{ q_desde }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-auto">
+          <input type="date" name="hasta" value="{{ q_hasta }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-search me-1"></i>Filtrar
+          </button>
+          <a href="{% url 'finanzas:asientos' %}" class="btn btn-outline-secondary btn-sm ms-1">
+            <i class="bi bi-x"></i>
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tabla -->
+  <div class="card shadow-sm">
+    <div class="card-body p-0">
+      {% if asientos_page.object_list %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>N°</th>
+              <th>Fecha</th>
+              <th>Glosa</th>
+              <th>Origen</th>
+              <th class="text-end">Debe</th>
+              <th class="text-end">Haber</th>
+              <th class="text-center">Estado</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in asientos_page %}
+            <tr>
+              <td class="fw-semibold text-muted small">{{ a.numero|default:"s/n" }}</td>
+              <td class="small text-muted">{{ a.fecha|date:"d/m/Y" }}</td>
+              <td class="fw-semibold">{{ a.glosa|truncatechars:60 }}</td>
+              <td><span class="badge bg-light text-dark border">{{ a.get_origen_display }}</span></td>
+              <td class="text-end small">${{ a.total_debe|floatformat:2|intcomma }}</td>
+              <td class="text-end small">${{ a.total_haber|floatformat:2|intcomma }}</td>
+              <td class="text-center">
+                {% if a.estado == 'MAYORIZADO' %}
+                  <span class="badge bg-success">Mayorizado</span>
+                {% elif a.estado == 'BORRADOR' %}
+                  <span class="badge bg-warning text-dark">Borrador</span>
+                {% else %}
+                  <span class="badge bg-secondary">Anulado</span>
+                {% endif %}
+                {% if not a.cuadrado %}
+                  <i class="bi bi-exclamation-triangle-fill text-danger ms-1" title="¡No cuadra!"></i>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'finanzas:asiento_detalle' a.pk %}" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-eye"></i>
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <!-- Paginación -->
+      {% if asientos_page.has_other_pages %}
+      <div class="d-flex justify-content-center py-2">
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            {% if asientos_page.has_previous %}
+              <li class="page-item"><a class="page-link" href="?page={{ asientos_page.previous_page_number }}&q={{ q_q }}&origen={{ q_origen }}&estado={{ q_estado }}&desde={{ q_desde }}&hasta={{ q_hasta }}">&laquo;</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Pág. {{ asientos_page.number }}/{{ asientos_page.paginator.num_pages }}</span></li>
+            {% if asientos_page.has_next %}
+              <li class="page-item"><a class="page-link" href="?page={{ asientos_page.next_page_number }}&q={{ q_q }}&origen={{ q_origen }}&estado={{ q_estado }}&desde={{ q_desde }}&hasta={{ q_hasta }}">&raquo;</a></li>
+            {% endif %}
+          </ul>
+        </nav>
+      </div>
+      {% endif %}
+      {% else %}
+        <div class="text-center text-muted py-5">
+          <i class="bi bi-journal-x fs-1 d-block mb-2"></i>Sin asientos para los filtros seleccionados.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

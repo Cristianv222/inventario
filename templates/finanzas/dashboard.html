@@ -189,11 +189,37 @@
       <div class="ic"><i class="bi bi-journal-bookmark"></i></div><div class="t">Libro Mayor</div>
       <div class="d">Movimientos y saldo corriente por cuenta.</div>
     </a>
-    <a class="mod" href="/admin/finanzas/asientocontable/">
+    <a class="mod" href="{% url 'finanzas:asientos' %}">
       <div class="ic"><i class="bi bi-pencil-square"></i></div><div class="t">Asientos contables</div>
-      <div class="d">Registro y auditoría de asientos.</div>
+      <div class="d">Lista y detalle de asientos en libro diario.</div>
     </a>
   </div>
+
+  <!-- ── Checklist configuración contable ───────────────────────── -->
+  {% if checklist %}
+  <p class="erp-section-title">Estado configuración contable</p>
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-2">
+      <div class="row g-2">
+        {% for item in checklist %}
+        <div class="col-md-6">
+          <div class="d-flex align-items-center gap-2 py-1">
+            {% if item.ok %}
+              <i class="bi bi-check-circle-fill text-success"></i>
+            {% else %}
+              <i class="bi bi-x-circle-fill text-danger"></i>
+            {% endif %}
+            <span class="small">{{ item.label }}</span>
+            {% if not item.ok %}
+              <a href="{{ item.link }}" class="btn btn-xs btn-outline-warning ms-auto" style="font-size:.7rem;padding:.15rem .4rem">Configurar</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- ── Créditos y Gastos ─────────────────────────────────────── -->
   <p class="erp-section-title">Créditos y Gastos</p>

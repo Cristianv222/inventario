@@ -1381,6 +1381,35 @@ def api_procesar_venta_pos_mejorado(request):
             )
 
 
+        # ── Cargo automático a línea de crédito ──────────────────────────────
+        if venta.tipo_pago == 'CREDITO' and cliente:
+            try:
+                from finanzas.models import LineaCredito, MovimientoCredito
+                linea = LineaCredito.objects.filter(cliente=cliente, activo=True).first()
+                if linea:
+                    if venta.total > linea.disponible:
+                        raise Exception(
+                            f'El crédito disponible (${linea.disponible}) '
+                            f'es insuficiente para ${venta.total}.'
+                        )
+                    saldo_ant = linea.saldo_utilizado
+                    linea.saldo_utilizado += venta.total
+                    linea.save()
+                    MovimientoCredito.objects.create(
+                        linea=linea, tipo='CARGO', monto=venta.total,
+                        saldo_anterior=saldo_ant, saldo_nuevo=linea.saldo_utilizado,
+                        descripcion=f'Venta POS {venta.numero_factura or venta.id}',
+                        usuario=request.user,
+                    )
+                else:
+                    raise Exception(
+                        f'El cliente {cliente} no tiene línea de crédito activa. '
+                        'Configura una en ERP → Créditos antes de vender a crédito.'
+                    )
+            except Exception as credito_err:
+                venta.delete()
+                return JsonResponse({'success': False, 'message': str(credito_err)})
+
         # Totales de la venta calculados en el servidor desde las líneas ya guardadas
         # (no se confía en los del navegador): así ticket, factura y SRI siempre cuadran.
         agg = venta.detalleventa_set.aggregate(
