@@ -1,0 +1,334 @@
+{# Escáner de códigos de barras con cámara. Se incluye desde un bloque de JS (después de Bootstrap). El botón que lo abre debe tener id="btnEscanear". #}
+<!-- Escáner de código de barras (cámara del teléfono) -->
+<div class="modal fade" id="modalEscaner" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-barcode me-2"></i>Escanear producto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div id="escanerVista">
+                    <div id="escanerMarco" style="position:relative;width:100%;background:#000;border-radius:.5rem;overflow:hidden;aspect-ratio:4/3;">
+                        <video id="escanerVideo" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;display:block;"></video>
+                        <div style="position:absolute;left:6%;right:6%;top:28%;bottom:28%;border:3px solid rgba(255,255,255,.9);border-radius:.5rem;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none;"></div>
+                        <div id="escanerEstado" class="small text-white text-center" style="position:absolute;left:0;right:0;bottom:6px;text-shadow:0 1px 3px #000;">Iniciando cámara…</div>
+                    </div>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-primary flex-fill" id="btnTomarFoto" style="min-height:48px;">
+                            <i class="fas fa-camera me-1"></i> Tomar foto
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary d-none" id="btnLinterna" style="min-height:48px;" title="Linterna">
+                            <i class="fas fa-bolt"></i>
+                        </button>
+                    </div>
+                    <p class="text-muted small text-center mt-2 mb-0">Pon el código de barras dentro del recuadro. Si no lo lee solo, toca <b>Tomar foto</b>: lee el código y, si el producto no existe, saca su información de la etiqueta.</p>
+                    <canvas id="escanerCanvas" class="d-none"></canvas>
+                    <div id="escanerError" class="alert alert-warning mt-2 d-none"></div>
+                </div>
+                <div id="escanerResultado" class="d-none"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+(function () {
+    const modalEl = document.getElementById('modalEscaner');
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+    const vista = document.getElementById('escanerVista');
+    const resultado = document.getElementById('escanerResultado');
+    const errorBox = document.getElementById('escanerError');
+    const video = document.getElementById('escanerVideo');
+    const estado = document.getElementById('escanerEstado');
+    const canvas = document.getElementById('escanerCanvas');
+    const btnLinterna = document.getElementById('btnLinterna');
+    const URL_BUSCAR = "{% url 'inventario:api_escanear_producto' %}";
+    const URL_LEER = "{% url 'inventario:api_leer_etiqueta' %}";
+    const URL_CREAR = "{% url 'inventario:crear_producto' %}";
+
+    let stream = null, activo = false, ocupado = false, bucle = null, linterna = false, codigoPrevio = '';
+
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const money = (n) => '$' + Number(n).toFixed(2);
+
+    // ---------- Lector de códigos (ZXing + el detector nativo del teléfono si existe) ----------
+    let zx = null, detectorNativo = null;
+    function prepararLector() {
+        if (zx || !window.ZXing) return;
+        const h = new Map();
+        h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+            ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.EAN_13,
+            ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.ITF
+        ]);
+        h.set(ZXing.DecodeHintType.TRY_HARDER, true);
+        zx = new ZXing.MultiFormatReader();
+        zx.setHints(h);
+    }
+    if ('BarcodeDetector' in window) {
+        try { detectorNativo = new BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf'] }); } catch (e) {}
+    }
+
+    async function leerImagen(cv) {
+        if (detectorNativo) {
+            try { const r = await detectorNativo.detect(cv); if (r && r.length) return r[0].rawValue; } catch (e) {}
+        }
+        prepararLector();
+        if (zx) {
+            try {
+                const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)));
+                return zx.decode(bmp).getText();
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    function dibujarFrame(maxAncho, recorte) {
+        const vw = video.videoWidth, vh = video.videoHeight;
+        if (!vw) return null;
+        // Nunca se reduce de más: las barras de las etiquetas son finas y se pierden al achicar
+        const k = Math.min(1, maxAncho / vw);
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (recorte) { sx = vw * (1 - recorte.w) / 2; sw = vw * recorte.w; sy = vh * (1 - recorte.h) / 2; sh = vh * recorte.h; }
+        canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    }
+
+    // fetch con tiempo máximo: si el servidor tarda demasiado, se avisa en vez de quedarse "pensando"
+    async function pedir(url, opciones, ms) {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), ms || 20000);
+        try { return await fetch(url, Object.assign({ credentials: 'same-origin', signal: ctl.signal }, opciones || {})); }
+        catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Tardó demasiado en responder. Inténtalo de nuevo.' : 'No hay conexión con el servidor.'); }
+        finally { clearTimeout(t); }
+    }
+
+    // ---------- Cámara ----------
+    async function abrirCamara() {
+        stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+        video.srcObject = stream;
+        await video.play();
+        const pista = stream.getVideoTracks()[0];
+        try { await pista.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+        try {
+            const cap = pista.getCapabilities ? pista.getCapabilities() : {};
+            btnLinterna.classList.toggle('d-none', !cap.torch);
+        } catch (e) {}
+    }
+
+    function cerrarCamara() {
+        activo = false;
+        if (bucle) { clearTimeout(bucle); bucle = null; }
+        if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+        video.srcObject = null;
+        linterna = false;
+    }
+
+    async function iniciar() {
+        resultado.classList.add('d-none');
+        vista.classList.remove('d-none');
+        errorBox.classList.add('d-none');
+        estado.textContent = 'Iniciando cámara…';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            mostrarError('Este navegador no permite usar la cámara. Abre el sistema con https en Chrome o Safari.');
+            return;
+        }
+        try {
+            await abrirCamara();
+        } catch (e) {
+            mostrarError('No se pudo abrir la cámara. Acepta el permiso de cámara del navegador y vuelve a intentarlo.');
+            return;
+        }
+        estado.textContent = 'Buscando código…';
+        activo = true;
+        ciclo();
+    }
+
+    function mostrarError(msg) { errorBox.textContent = msg; errorBox.classList.remove('d-none'); estado.textContent = ''; }
+
+    // Lectura en vivo: un cuadro a la vez, a resolución completa
+    function ciclo() {
+        if (!activo) return;
+        bucle = setTimeout(async () => {
+            if (!activo) return;
+            if (!ocupado && video.readyState >= 2) {
+                ocupado = true;
+                try {
+                    let cod = await leerImagen(dibujarFrame(1920));
+                    if (!cod) cod = await leerImagen(dibujarFrame(1920, { w: 0.9, h: 0.45 }));
+                    if (cod && activo) { ocupado = false; return alEncontrar(cod.trim()); }
+                } catch (e) {}
+                ocupado = false;
+            }
+            ciclo();
+        }, 120);
+    }
+
+    async function alEncontrar(codigo) {
+        cerrarCamara();
+        if (navigator.vibrate) navigator.vibrate(60);
+        await buscar(codigo);
+    }
+
+    btnLinterna.addEventListener('click', async () => {
+        try {
+            linterna = !linterna;
+            await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: linterna }] });
+            btnLinterna.classList.toggle('btn-warning', linterna);
+            btnLinterna.classList.toggle('btn-outline-secondary', !linterna);
+        } catch (e) { linterna = false; }
+    });
+
+    // ---------- Tomar foto (desde la propia cámara, sin salir del navegador) ----------
+    document.getElementById('btnTomarFoto').addEventListener('click', async () => {
+        if (!stream || !video.videoWidth) return;
+        estado.textContent = 'Foto tomada…';
+        const pausaFoto = activo; activo = false;
+        if (bucle) { clearTimeout(bucle); bucle = null; }
+        // cuadro completo a resolución nativa
+        dibujarFrame(4096);
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+        // varios intentos de leer las barras en la foto (completa y recortada)
+        let codigo = null;
+        for (const rec of [null, { w: 0.9, h: 0.5 }, { w: 0.7, h: 0.35 }]) {
+            codigo = await leerImagen(dibujarFrame(4096, rec));
+            if (codigo) break;
+        }
+        cerrarCamara();
+        await procesarFoto(blob, (codigo || '').trim() || codigoPrevio, !!codigoPrevio);
+    });
+
+    async function procesarFoto(blob, codigo, veniaDeNoExiste) {
+        vista.classList.add('d-none');
+        resultado.classList.remove('d-none');
+        const paso = (t) => { resultado.innerHTML = '<div class="text-center py-4"><div class="spinner-border"></div><p class="mt-2 mb-0">' + t + '</p></div>'; };
+        try {
+            if (codigo) {
+                paso('Buscando el producto…');
+                const d0 = await (await pedir(URL_BUSCAR + '?codigo=' + encodeURIComponent(codigo))).json();
+                if (d0.encontrado) { pintarProducto(d0.producto); return; }
+                // Se leyeron las barras y no hay producto: se dice de inmediato (sin esperar a nada más)
+                if (!veniaDeNoExiste) { pintarNoExiste(codigo); return; }
+            }
+            paso(codigo ? 'Leyendo la etiqueta…' : 'No se leyeron las barras. Leyendo el texto de la etiqueta…');
+            const fd = new FormData();
+            fd.append('foto', blob, 'etiqueta.jpg');
+            if (codigo) fd.append('codigo', codigo);
+            const r = await pedir(URL_LEER, { method: 'POST', body: fd, headers: { 'X-CSRFToken': '{{ csrf_token }}' } }, 40000);
+            const d = await r.json();
+            if (!d.ok) throw new Error(d.message || 'No se pudo leer la etiqueta');
+            codigo = codigo || d.codigo;
+            if (!codigo) throw new Error('No pude encontrar el código en la foto. Acércate más, con buena luz, y vuelve a intentarlo.');
+            const d2 = await (await pedir(URL_BUSCAR + '?codigo=' + encodeURIComponent(codigo))).json();
+            if (d2.encontrado) { pintarProducto(d2.producto); return; }
+            paso('Producto nuevo. Abriendo el formulario con los datos de la etiqueta…');
+            const q = new URLSearchParams({ codigo: codigo });
+            if (d.nombre) q.set('nombre', d.nombre);
+            if (d.precio) q.set('precio_venta', d.precio);
+            window.location.href = URL_CREAR + '?' + q.toString();
+        } catch (e) {
+            resultado.innerHTML = '<div class="alert alert-danger">' + esc(e.message || 'No se pudo leer la foto.') + '</div>' +
+                (codigo ? '<a class="btn btn-outline-success w-100 mb-2" href="' + URL_CREAR + '?codigo=' + encodeURIComponent(codigo) + '"><i class="fas fa-plus me-1"></i> Ingresarlo vacío (sin foto)</a>' : '') + botonOtro();
+        }
+    }
+
+    // ---------- Resultado ----------
+    async function buscar(codigo) {
+        vista.classList.add('d-none');
+        resultado.classList.remove('d-none');
+        resultado.innerHTML = '<div class="text-center py-4"><div class="spinner-border"></div><p class="mt-2 mb-0">Buscando ' + esc(codigo) + '…</p></div>';
+        try {
+            const d = await (await pedir(URL_BUSCAR + '?codigo=' + encodeURIComponent(codigo))).json();
+            if (d.encontrado) pintarProducto(d.producto); else pintarNoExiste(codigo);
+        } catch (e) {
+            resultado.innerHTML = '<div class="alert alert-danger">' + esc(e.message || 'No se pudo consultar el producto.') + '</div>' + botonOtro();
+        }
+    }
+
+    function botonOtro() {
+        return '<button type="button" class="btn btn-dark w-100 mt-3" id="btnEscanearOtro" style="min-height:48px;"><i class="fas fa-barcode me-1"></i> Escanear otro</button>';
+    }
+
+    function pintarNoExiste(codigo) {
+        codigoPrevio = codigo;
+        resultado.innerHTML =
+            '<div class="text-center py-3">' +
+            '<i class="fas fa-times-circle text-danger" style="font-size:3rem;"></i>' +
+            '<h5 class="mt-2">Este producto no existe</h5>' +
+            '<p class="text-muted mb-1">No hay ningún producto con el código</p>' +
+            '<code class="fs-5">' + esc(codigo) + '</code></div>' +
+            '<button type="button" class="btn btn-primary w-100 mt-2" id="btnFotoEtiqueta" style="min-height:48px;">' +
+            '<i class="fas fa-camera me-1"></i> Tomar foto de la etiqueta</button>' +
+            '<div class="small text-muted text-center mt-1">Lee el nombre y el precio de la etiqueta y arma el producto nuevo.</div>' +
+            '<a class="btn btn-outline-success w-100 mt-2" style="min-height:44px;" href="' + URL_CREAR + '?codigo=' + encodeURIComponent(codigo) + '">' +
+            '<i class="fas fa-plus me-1"></i> Ingresarlo vacío (sin foto)</a>' + botonOtro();
+    }
+
+    function fila(t, v) { return v === '' || v == null ? '' : '<tr><th class="text-muted fw-normal">' + t + '</th><td class="text-end fw-semibold">' + v + '</td></tr>'; }
+
+    function pintarProducto(p) {
+        const sinStock = p.stock <= 0, bajo = !sinStock && p.stock <= p.stock_minimo;
+        const badgeStock = sinStock ? '<span class="badge bg-danger">Sin stock</span>'
+            : bajo ? '<span class="badge bg-warning text-dark">Stock bajo</span>' : '<span class="badge bg-success">Disponible</span>';
+        resultado.innerHTML =
+            (p.imagen ? '<img src="' + esc(p.imagen) + '" class="img-fluid rounded mb-2 d-block mx-auto" style="max-height:160px;object-fit:contain;" alt="">' : '') +
+            '<h5 class="mb-1">' + esc(p.nombre) + '</h5>' +
+            '<div class="mb-2"><code>' + esc(p.codigo) + '</code> ' + badgeStock +
+            (p.activo ? '' : ' <span class="badge bg-secondary">Inactivo</span>') + '</div>' +
+            '<div class="display-6 fw-bold text-success mb-2">' + money(p.precio_venta) +
+            ' <small class="fs-6 text-muted">' + (p.incluye_iva ? 'IVA incluido' : 'sin IVA') + '</small></div>' +
+            '<table class="table table-sm mb-2"><tbody>' +
+            fila('Stock', '<span class="' + (sinStock ? 'text-danger' : bajo ? 'text-warning' : '') + '">' + p.stock + '</span> (mín. ' + p.stock_minimo + ')') +
+            fila('Categoría', esc(p.categoria)) + fila('Marca', esc(p.marca)) +
+            fila('Ubicación', esc(p.ubicacion)) +
+            (p.precio_compra != null ? fila('Costo', money(p.precio_compra)) : '') +
+            '</tbody></table>' +
+            (p.descripcion ? '<p class="small text-muted">' + esc(p.descripcion) + '</p>' : '') +
+            '<div class="d-flex gap-2"><a class="btn btn-info text-white flex-fill" style="min-height:44px;" href="' + esc(p.url_detalle) + '"><i class="fas fa-eye me-1"></i> Ver</a>' +
+            '<a class="btn btn-primary flex-fill" style="min-height:44px;" href="' + esc(p.url_editar) + '"><i class="fas fa-edit me-1"></i> Editar</a></div>' +
+            '<div class="border rounded p-2 mt-2 bg-light">' +
+            '<div class="small fw-semibold mb-1"><i class="fas fa-print me-1"></i> Imprimir etiquetas</div>' +
+            '<div class="d-flex gap-2 align-items-center">' +
+            '<div class="input-group" style="max-width:150px;"><button class="btn btn-outline-secondary" type="button" id="etqMenos">−</button>' +
+            '<input type="number" id="etqCantidad" class="form-control text-center" value="1" min="1" max="100">' +
+            '<button class="btn btn-outline-secondary" type="button" id="etqMas">+</button></div>' +
+            '<button type="button" class="btn btn-warning text-white flex-fill" id="btnImprimirEtq" data-id="' + p.id + '" style="min-height:44px;"><i class="fas fa-print me-1"></i> Imprimir</button>' +
+            '</div><div id="etqEstado" class="small mt-1"></div></div>' +
+            botonOtro();
+    }
+
+    document.getElementById('btnEscanear').addEventListener('click', () => { modal.show(); });
+    modalEl.addEventListener('shown.bs.modal', () => { codigoPrevio = ''; iniciar(); });
+    modalEl.addEventListener('hidden.bs.modal', cerrarCamara);
+    resultado.addEventListener('click', async (e) => {
+        const cant = document.getElementById('etqCantidad');
+        if (e.target.closest('#etqMenos') && cant) cant.value = Math.max(1, (parseInt(cant.value) || 1) - 1);
+        if (e.target.closest('#etqMas') && cant) cant.value = Math.min(100, (parseInt(cant.value) || 1) + 1);
+        const bi = e.target.closest('#btnImprimirEtq');
+        if (bi) {
+            const est = document.getElementById('etqEstado');
+            bi.disabled = true;
+            est.className = 'small mt-1 text-muted'; est.textContent = 'Enviando a la impresora…';
+            try {
+                const fd = new FormData();
+                fd.append('cantidad', cant ? cant.value : 1);
+                const r = await pedir('/inventario/imprimir-etiqueta-rapida/' + bi.dataset.id + '/', { method: 'POST', body: fd, headers: { 'X-CSRFToken': '{{ csrf_token }}' } }, 25000);
+                const d = await r.json().catch(() => ({}));
+                if (r.ok) { est.className = 'small mt-1 text-success'; est.textContent = d.message || 'Etiquetas enviadas.'; }
+                else { est.className = 'small mt-1 text-danger'; est.textContent = d.error || d.message || 'No se pudo imprimir.'; }
+            } catch (err) { est.className = 'small mt-1 text-danger'; est.textContent = err.message; }
+            bi.disabled = false;
+            return;
+        }
+        if (e.target.closest('#btnEscanearOtro')) { codigoPrevio = ''; iniciar(); }
+        if (e.target.closest('#btnFotoEtiqueta')) iniciar();   // vuelve a la cámara; el código leído se conserva para la foto
+    });
+})();
+</script>
