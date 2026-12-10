@@ -440,6 +440,8 @@ class OrdenTrabajo(models.Model):
         choices=PRIORIDAD_CHOICES, 
         default='NORMAL'
     )
+    # Orden manual en el tablero de pendientes (se arrastra). Sin valor = orden nueva, aparece arriba.
+    posicion_manual = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     
     # Información técnica
     kilometraje_entrada = models.PositiveIntegerField(blank=True, null=True)

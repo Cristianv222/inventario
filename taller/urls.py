@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import tablero_views
 
 app_name = 'taller'
 
@@ -44,6 +45,8 @@ urlpatterns = [
     path('consumos/<int:pk>/anular/', views.anular_consumo, name='anular_consumo'),
 
     # Órdenes de Trabajo
+    path('ordenes/tablero/', tablero_views.tablero_ordenes, name='tablero_ordenes'),
+    path('ordenes/reordenar/', tablero_views.reordenar_ordenes, name='reordenar_ordenes'),
     path('ordenes/', views.OrdenTrabajoListView.as_view(), name='orden_list'),
     path('ordenes/crear/', views.OrdenTrabajoCreateView.as_view(), name='orden_create'),
     path('ordenes/<int:pk>/', views.OrdenTrabajoDetailView.as_view(), name='orden_detail'),

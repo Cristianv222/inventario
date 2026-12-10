@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}Ordenar pendientes - VPMOTOS{% endblock %}
+
+{% block extra_css %}
+<style>
+    .tb-wrap { max-width: 900px; margin: 0 auto; padding: 1rem; }
+    .tb-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; justify-content: space-between; margin-bottom: .75rem; }
+    .tb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+    .tb-chip { border: 1px solid #dee2e6; background: #fff; border-radius: 99px; padding: 4px 12px; font-size: .82rem; font-weight: 600; cursor: pointer; }
+    .tb-chip.active { background: #2196f3; border-color: #2196f3; color: #fff; }
+    .tb-lista { display: flex; flex-direction: column; gap: 10px; }
+    .tb-bloque { display: flex; align-items: stretch; gap: 0; background: #fff; border: 1px solid #dee2e6; border-left: 6px solid #17a2b8; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.06); overflow: hidden; }
+    .tb-bloque.prio-ALTA { border-left-color: #ffc107; }
+    .tb-bloque.prio-URGENTE { border-left-color: #dc3545; }
+    .tb-bloque.prio-BAJA { border-left-color: #28a745; }
+    .tb-bloque.nueva { background: #fffbea; }
+    .tb-handle { display: flex; align-items: center; justify-content: center; width: 46px; flex: none; background: #f1f3f5; color: #868e96; cursor: grab; touch-action: none; font-size: 1.1rem; user-select: none; }
+    .tb-handle:active { cursor: grabbing; }
+    .tb-pos { font-weight: 700; font-size: .8rem; color: #868e96; }
+    .tb-cuerpo { flex: 1; min-width: 0; padding: 10px 12px; }
+    .tb-linea1 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+    .tb-num { font-weight: 700; color: #1565c0; }
+    .tb-cli { font-weight: 600; }
+    .tb-moto { color: #495057; font-size: .9rem; }
+    .tb-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; font-size: .78rem; color: #6c757d; }
+    .tb-motivo { margin-top: 4px; font-size: .82rem; color: #495057; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .tb-badge { padding: 2px 8px; border-radius: 99px; font-size: .72rem; font-weight: 600; background: #e9ecef; color: #343a40; }
+    .tb-badge.PENDIENTE { background: #fff3cd; color: #7a5b00; }
+    .tb-badge.EN_PROCESO { background: #cfe2ff; color: #084298; }
+    .tb-badge.ESPERANDO_REPUESTOS, .tb-badge.ESPERANDO_APROBACION { background: #f8d7da; color: #842029; }
+    .tb-acc { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 8px; flex: none; }
+    .tb-acc button, .tb-acc a { border: 1px solid #dee2e6; background: #fff; border-radius: 8px; width: 36px; height: 32px; display: flex; align-items: center; justify-content: center; color: #495057; text-decoration: none; }
+    .tb-acc button:hover, .tb-acc a:hover { background: #f1f3f5; }
+    .sortable-ghost { opacity: .35; }
+    .sortable-chosen { box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+    #tbEstado { font-size: .85rem; }
+    @media (max-width: 575px) {
+        .tb-wrap { padding: .5rem; }
+        .tb-handle { width: 40px; }
+        .tb-acc { padding: 4px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="tb-wrap">
+    <div class="tb-head">
+        <div>
+            <h2 class="h4 mb-0"><i class="fas fa-grip-vertical text-primary me-2"></i>Ordenar pendientes</h2>
+            <div class="text-muted small">{% if puede_ordenar %}Arrastra desde el agarre de la izquierda; se guarda solo. Las nuevas aparecen arriba.{% else %}Solo lectura: este es el orden de trabajo.{% endif %}</div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <span id="tbEstado" class="text-muted"></span>
+            <a href="{% url 'taller:orden_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-list me-1"></i>Ver lista</a>
+        </div>
+    </div>
+
+    <div class="tb-chips" id="tbChips">
+        <button type="button" class="tb-chip active" data-f="">Todas ({{ ordenes|length }})</button>
+        {% if cuenta.PENDIENTE %}<button type="button" class="tb-chip" data-f="PENDIENTE">Pendientes ({{ cuenta.PENDIENTE }})</button>{% endif %}
+        {% if cuenta.EN_PROCESO %}<button type="button" class="tb-chip" data-f="EN_PROCESO">En proceso ({{ cuenta.EN_PROCESO }})</button>{% endif %}
+        {% if cuenta.ESPERANDO_REPUESTOS %}<button type="button" class="tb-chip" data-f="ESPERANDO_REPUESTOS">Esperando repuestos ({{ cuenta.ESPERANDO_REPUESTOS }})</button>{% endif %}
+        {% if cuenta.ESPERANDO_APROBACION %}<button type="button" class="tb-chip" data-f="ESPERANDO_APROBACION">Esperando aprobación ({{ cuenta.ESPERANDO_APROBACION }})</button>{% endif %}
+    </div>
+
+    <div class="tb-lista" id="tbLista">
+        {% for o in ordenes %}
+        <div class="tb-bloque prio-{{ o.prioridad }}{% if o.posicion_manual is None %} nueva{% endif %}" data-id="{{ o.pk }}" data-estado="{{ o.estado }}">
+            {% if puede_ordenar %}<div class="tb-handle" title="Arrastra para mover"><span class="tb-pos"></span></div>{% endif %}
+            <div class="tb-cuerpo">
+                <div class="tb-linea1">
+                    <span class="tb-num">{{ o.numero_orden }}</span>
+                    <span class="tb-cli">{{ o.cliente.get_nombre_completo }}</span>
+                    <span class="tb-moto"><i class="fas fa-motorcycle me-1"></i>{{ o.moto_marca }} {{ o.moto_modelo }}{% if o.moto_placa %} · {{ o.moto_placa }}{% endif %}</span>
+                </div>
+                <div class="tb-meta">
+                    <span class="tb-badge {{ o.estado }}">{{ o.get_estado_display }}</span>
+                    <span class="tb-badge">{{ o.get_prioridad_display }}</span>
+                    <span><i class="fas fa-user-cog me-1"></i>{{ o.tecnico_principal.get_nombre_completo }}</span>
+                    <span><i class="far fa-clock me-1"></i>{% if o.dias_espera == 0 %}ingresó hoy{% else %}hace {{ o.dias_espera }} día{{ o.dias_espera|pluralize }}{% endif %}</span>
+                    {% if o.posicion_manual is None %}<span class="tb-badge" style="background:#ffe69c;color:#664d03">Nueva</span>{% endif %}
+                </div>
+                {% if o.motivo_ingreso %}<div class="tb-motivo">{{ o.motivo_ingreso }}</div>{% endif %}
+            </div>
+            <div class="tb-acc">
+                {% if puede_ordenar %}<button type="button" data-arriba title="Subir al inicio"><i class="fas fa-arrow-up"></i></button>{% endif %}
+                <a href="{% url 'taller:orden_detail' o.pk %}" title="Ver detalle"><i class="fas fa-eye"></i></a>
+            </div>
+        </div>
+        {% empty %}
+        <div class="text-center text-muted py-5"><i class="fas fa-clipboard-check fa-2x mb-2"></i><p>No hay órdenes abiertas.</p></div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if puede_ordenar %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+{% endif %}
+<script>
+(function () {
+    const lista = document.getElementById('tbLista');
+    const estado = document.getElementById('tbEstado');
+    const csrf = '{{ csrf_token }}';
+    let filtro = '', guardarT = null, enviando = false, pendiente = false;
+
+    function numerar() {
+        let n = 0;
+        lista.querySelectorAll('.tb-bloque').forEach(b => {
+            if (b.style.display === 'none') return;
+            n++;
+            const p = b.querySelector('.tb-pos'); if (p) p.textContent = n;
+        });
+    }
+    numerar();
+
+    // filtros solo para mirar: el orden guardado siempre es el de TODAS las órdenes abiertas
+    document.getElementById('tbChips').addEventListener('click', (e) => {
+        const c = e.target.closest('.tb-chip'); if (!c) return;
+        document.querySelectorAll('.tb-chip').forEach(x => x.classList.toggle('active', x === c));
+        filtro = c.dataset.f;
+        lista.querySelectorAll('.tb-bloque').forEach(b => { b.style.display = (!filtro || b.dataset.estado === filtro) ? '' : 'none'; });
+        numerar();
+    });
+
+    async function guardar() {
+        if (enviando) { pendiente = true; return; }
+        enviando = true;
+        const ids = [...lista.querySelectorAll('.tb-bloque')].map(b => +b.dataset.id);
+        estado.textContent = 'Guardando...';
+        try {
+            const r = await fetch("{% url 'taller:reordenar_ordenes' %}", {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ ids })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (r.ok && d.success) {
+                estado.innerHTML = '<span class="text-success"><i class="fas fa-check"></i> Guardado</span>';
+                lista.querySelectorAll('.tb-bloque.nueva').forEach(b => { b.classList.remove('nueva'); const n = [...b.querySelectorAll('.tb-badge')].find(x => x.textContent === 'Nueva'); if (n) n.remove(); });
+            } else estado.innerHTML = '<span class="text-danger">No se pudo guardar: ' + (d.message || r.status) + '</span>';
+        } catch (e) { estado.innerHTML = '<span class="text-danger">Sin conexión: no se guardó</span>'; }
+        enviando = false;
+        if (pendiente) { pendiente = false; guardar(); }
+    }
+    function programar() { numerar(); clearTimeout(guardarT); guardarT = setTimeout(guardar, 350); }
+
+    {% if puede_ordenar %}
+    new Sortable(lista, {
+        handle: '.tb-handle', animation: 160, ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+        delay: 0, forceFallback: false, scroll: true, scrollSensitivity: 80, scrollSpeed: 12, onEnd: programar
+    });
+    lista.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-arriba]'); if (!b) return;
+        const bloque = b.closest('.tb-bloque');
+        lista.prepend(bloque); bloque.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        programar();
+    });
+    {% endif %}
+})();
+</script>
+{% endblock %}

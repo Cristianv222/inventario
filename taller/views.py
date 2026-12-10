@@ -360,6 +360,10 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
             if fecha_hasta:
                 queryset = queryset.filter(fecha_ingreso__date__lte=fecha_hasta)
         
+        # Al ver pendientes/abiertas se respeta el orden que se armó arrastrando en el tablero
+        if self.request.GET.get('estado') in ('PENDIENTE', 'EN_PROCESO', 'ESPERANDO_REPUESTOS', 'ESPERANDO_APROBACION'):
+            from django.db.models import F
+            return queryset.order_by(F('posicion_manual').asc(nulls_first=True), '-fecha_ingreso')
         return queryset.order_by('-fecha_ingreso')
     
     def get_context_data(self, **kwargs):
