@@ -550,6 +550,7 @@ $(document).ready(function () {
     const esEdicion = {% if not es_nuevo %}true{% else %}false{% endif %};
     const STORAGE_KEY = 'producto_borrador';
     let currentStep = 1;
+    let maxStep = 1;            // paso más lejano alcanzado (al crear solo se puede saltar hasta ahí)
     const totalSteps = 4;
     let formSubmitting = false;
     const stockOriginal = parseInt($('#id_stock_actual').val()) || 0;
@@ -808,13 +809,21 @@ $(document).ready(function () {
         $(`.wizard-pane[data-step="${currentStep}"]`).addClass('active');
         $('#current-step').text(currentStep);
         $('#btn-prev').prop('disabled', currentStep === 1);
+        maxStep = Math.max(maxStep, currentStep);
+        // círculos clicables: al editar, todos; al crear, solo los ya alcanzados
+        $('.wizard-step').each(function () {
+            const n = parseInt($(this).data('step'));
+            const ok = n !== currentStep && (esEdicion || n <= maxStep);
+            $(this).toggleClass('clickable', ok).attr('tabindex', ok ? 0 : null).attr('title', ok ? 'Ir a: ' + $(this).find('.wizard-step-label').text() : null);
+        });
         if (currentStep === totalSteps) {
             $('#btn-next').addClass('d-none');
             $('#btn-submit').removeClass('d-none');
             actualizarResumen();
         } else {
             $('#btn-next').removeClass('d-none');
-            $('#btn-submit').addClass('d-none');
+            // al editar se puede guardar desde cualquier paso
+            $('#btn-submit').toggleClass('d-none', !esEdicion);
         }
         if (!esEdicion) autoGuardar();
     }
@@ -840,6 +849,21 @@ $(document).ready(function () {
     }
 
     // ==================== NAVEGACIÓN ====================
+    // Saltar directo desde los círculos: libre al editar; al crear, solo a pasos ya alcanzados
+    function irAPaso(n) {
+        if (n === currentStep || n < 1 || n > totalSteps) return;
+        if (!esEdicion) {
+            if (n > maxStep) { mostrarNotificacion('Completa los pasos en orden con el botón Siguiente', 'info'); return; }
+            for (let k = currentStep; k < n; k++) { if (!validarPaso(k)) return; }
+        }
+        currentStep = n;
+        actualizarWizardUI();
+        $('html, body').animate({ scrollTop: 0 }, 300);
+    }
+    $('.wizard-step').attr('role', 'button')
+        .on('click', function () { irAPaso(parseInt($(this).data('step'))); })
+        .on('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); irAPaso(parseInt($(this).data('step'))); } });
+
     $('#btn-next').on('click', function (e) {
         e.preventDefault();
         if (validarPaso(currentStep)) {
@@ -875,7 +899,7 @@ $(document).ready(function () {
             $('#id_stock_actual').val(stockInicialValue);
         }
 
-        if (currentStep !== 4) {
+        if (!esEdicion && currentStep !== 4) {
             mostrarNotificacion('Debes completar todos los pasos antes de guardar', 'warning');
             return false;
         }
@@ -968,6 +992,9 @@ $(document).ready(function () {
         align-items: center;
         flex: 0 0 auto;
     }
+    .wizard-step.clickable { cursor: pointer; }
+    .wizard-step.clickable:hover .wizard-step-circle { border-color: #0d6efd; box-shadow: 0 0 0 4px rgba(13,110,253,.15); }
+    .wizard-step.clickable:focus-visible .wizard-step-circle { outline: 3px solid rgba(13,110,253,.5); outline-offset: 2px; }
     .wizard-step-circle {
         width: 45px;
         height: 45px;
