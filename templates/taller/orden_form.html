@@ -798,6 +798,64 @@
             margin-bottom: 20px;
         }
     }
+
+    /* PASOS CLICABLES */
+    .step.clickable { cursor: pointer; }
+    .step.clickable:hover .step-circle { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(33,150,243,.15); }
+    .step.clickable:focus-visible .step-circle { outline: 3px solid rgba(33,150,243,.5); outline-offset: 2px; }
+    .step:not(.clickable) { cursor: default; }
+
+    /* ===== TELÉFONO ===== */
+    @media (max-width: 768px) {
+        .wizard-container { margin: 8px auto; padding: 0 8px; }
+        .wizard-header { padding: 14px 16px; margin-bottom: 10px; }
+        .wizard-header h1 { font-size: 20px; margin-bottom: 2px; }
+        .wizard-header p { font-size: 13px; }
+
+        /* los 5 pasos siempre en una fila, sin saltar de línea */
+        .wizard-progress { padding: 12px 6px 8px; margin-bottom: 10px; }
+        .progress-steps { flex-wrap: nowrap !important; }
+        .progress-steps::before, .progress-line { top: 17px; }
+        .step { flex: 1 1 0 !important; margin-bottom: 0 !important; min-width: 0; }
+        .step-circle { width: 36px; height: 36px; font-size: 15px; border-width: 2px; margin-bottom: 4px; }
+        .step.active .step-circle { transform: scale(1.08); }
+        .step-label { font-size: 10.5px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        /* el desplegable de resultados no se recorta ni tapa el teclado */
+        .wizard-content { overflow: visible; }
+        .wizard-body { padding: 14px 12px; min-height: 0; }
+        .step-title { font-size: 19px; }
+        .step-subtitle { font-size: 13.5px; margin-bottom: 14px; }
+        .search-container { flex-wrap: wrap; }
+        .search-container .search-box { flex: 1 1 100% !important; }
+        .search-container > .btn { width: 100%; height: 46px !important; }
+        .search-container > .btn .d-none { display: inline !important; }
+        .search-input { font-size: 16px; padding: 13px 14px 13px 44px; }
+        .search-results { max-height: 45vh; position: absolute; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+        .search-result-item { padding: 14px 14px; }
+        .result-title { font-size: 15px; }
+        .result-details { font-size: 13px; }
+        .form-control, .form-select, select, input[type="text"], input[type="number"], input[type="tel"], input[type="date"], textarea { font-size: 16px !important; }
+        .priority-chips { flex-wrap: wrap; gap: 8px; }
+        .priority-chip { flex: 1 1 40%; }
+        .info-card { padding: 14px; }
+        .item-row { grid-template-columns: 1fr auto; padding: .75rem 1rem; }
+        .items-list { max-height: none; }
+
+        /* barra de botones fija abajo: Anterior | Siguiente | Cancelar */
+        .wizard-footer { position: sticky; bottom: 0; z-index: 30; flex-direction: row !important; flex-wrap: nowrap; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); gap: 8px !important; box-shadow: 0 -4px 12px rgba(0,0,0,.12); }
+        .wizard-footer > div { flex: 1; display: flex; gap: 8px !important; justify-content: flex-end; }
+        .wizard-footer .btn { width: auto; flex: 1; padding: 12px 10px; font-size: 14px; }
+        .wizard-footer #btnPrev { flex: 0 0 auto; }
+        .wizard-footer a.btn-secondary { flex: 0 0 auto; }
+        .wizard-footer a.btn-secondary { font-size: 0; gap: 0; padding: 12px 14px; }
+        .wizard-footer a.btn-secondary i { font-size: 15px; }
+    }
+    @media (max-width: 380px) {
+        .step-label { font-size: 9.5px; }
+        .step-circle { width: 32px; height: 32px; font-size: 14px; }
+        .progress-steps::before, .progress-line { top: 15px; }
+    }
 </style>
 {% endblock %}
 
@@ -1389,6 +1447,8 @@ console.log('🚀 Iniciando Wizard VPMOTOS - Sistema de Órdenes de Trabajo');
 // ========================================
 const CONFIG = {
     currentStep: 1,
+    maxStep: 1,                       // paso más lejano alcanzado con "Siguiente" (solo importa al crear)
+    modoEdicion: {% if object %}true{% else %}false{% endif %},
     totalSteps: 5,
     urls: {
         buscarCliente: '{% url "taller:buscar_cliente_ajax" %}',
@@ -1526,6 +1586,14 @@ function initWizard() {
     // Botones de navegación
     document.getElementById('btnNext').addEventListener('click', () => nextStep());
     document.getElementById('btnPrev').addEventListener('click', () => prevStep());
+
+    // Círculos de los pasos: en edición se salta a cualquiera; al crear solo a los ya alcanzados
+    document.querySelectorAll('.step').forEach(st => {
+        st.setAttribute('role', 'button');
+        st.addEventListener('click', () => irAPaso(parseInt(st.dataset.step)));
+        st.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); irAPaso(parseInt(st.dataset.step)); } });
+    });
+    updateWizard();
 
     // Priority chips
     document.querySelectorAll('.priority-chip').forEach(chip => {
@@ -1786,8 +1854,28 @@ function nextStep() {
     
     if (CONFIG.currentStep < CONFIG.totalSteps) {
         CONFIG.currentStep++;
+        CONFIG.maxStep = Math.max(CONFIG.maxStep, CONFIG.currentStep);
         updateWizard();
     }
+}
+
+// Salto directo desde los círculos.
+//  - Editando una orden: libre, a cualquier paso (los datos ya existen; al guardar se valida todo).
+//  - Creando una orden: se respeta "Siguiente" para avanzar; solo se puede volver (o saltar a pasos ya alcanzados).
+function irAPaso(n) {
+    if (n === CONFIG.currentStep || n < 1 || n > CONFIG.totalSteps) return;
+    if (!CONFIG.modoEdicion) {
+        if (n > CONFIG.maxStep) {
+            showToast('Completa los pasos en orden con el botón Siguiente', 'info');
+            return;
+        }
+        // yendo hacia adelante dentro de lo ya alcanzado: que lo anterior siga siendo válido
+        for (let k = CONFIG.currentStep; k < n; k++) {
+            if (!validateStep(k)) return;
+        }
+    }
+    CONFIG.currentStep = n;
+    updateWizard();
 }
 
 function prevStep() {
@@ -1812,6 +1900,10 @@ function updateWizard() {
         } else if (stepNum === CONFIG.currentStep) {
             step.classList.add('active');
         }
+        const permitido = stepNum !== CONFIG.currentStep && (CONFIG.modoEdicion || stepNum <= CONFIG.maxStep);
+        step.classList.toggle('clickable', permitido);
+        if (permitido) { step.setAttribute('tabindex', '0'); step.title = 'Ir a: ' + (step.querySelector('.step-label')?.textContent || ''); }
+        else { step.removeAttribute('tabindex'); step.removeAttribute('title'); }
     });
 
     // Actualizar barra de progreso
@@ -1827,7 +1919,8 @@ function updateWizard() {
         updateResumen();
     } else {
         document.getElementById('btnNext').style.display = 'inline-flex';
-        document.getElementById('btnSubmit').style.display = 'none';
+        // al editar se puede guardar desde cualquier paso
+        document.getElementById('btnSubmit').style.display = CONFIG.modoEdicion ? 'inline-flex' : 'none';
     }
 
     // Scroll al inicio
@@ -1881,10 +1974,15 @@ function initClienteSearch() {
             if (query.length >= 3) {
                 clienteSearchBox.classList.add('loading');
                 clienteSearchTimeout = setTimeout(() => buscarCliente(query), 300);
+            } else if (query.length > 0) {
+                const rd = document.getElementById('clienteSearchResults');
+                rd.innerHTML = '<div class="search-result-item" style="color:#7f8c8d">Escribe al menos 3 letras o números</div>';
+                rd.classList.add('show');
             } else {
                 hideClienteResults();
             }
         });
+        clienteSearchInput.addEventListener('focus', function() { if (this.value.trim().length >= 3 && document.getElementById('clienteSearchResults').children.length) document.getElementById('clienteSearchResults').classList.add('show'); });
     }
 
     // Cerrar resultados al hacer clic fuera
@@ -2499,12 +2597,13 @@ document.getElementById('wizardForm').addEventListener('submit', function(e) {
     
     console.log('📤 Preparando envío del formulario...');
     
-    // Validar cliente
-    if (!document.getElementById('clienteId').value) {
-        alert('⚠️ Seleccione un cliente');
-        CONFIG.currentStep = 1;
-        updateWizard();
-        return false;
+    // Validar los pasos obligatorios (al editar se puede guardar desde cualquier paso)
+    for (const n of [1, 2, 3]) {
+        if (!validateStep(n)) {
+            CONFIG.currentStep = n;
+            updateWizard();
+            return false;
+        }
     }
     
     // Cada servicio necesita su técnico (a él se le acredita la comisión)
