@@ -352,5 +352,6 @@ LOGGING = {
     },
     'loggers': {
         'ventas.auditoria': {'handlers': ['consola'], 'level': 'INFO', 'propagate': False},
+        'whatsapp': {'handlers': ['consola'], 'level': 'INFO', 'propagate': False},
     },
 }

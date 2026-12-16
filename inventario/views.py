@@ -2341,10 +2341,14 @@ def configuracion_tienda_view(request):
     else:
         form = ConfiguracionTiendaForm(instance=config)
 
+    import secrets
     return render(request, 'inventario/configuracion_tienda.html', {
         'active_page': 'admin',
         'form': form,
-        'config': config
+        'config': config,
+        # La URL se arma con el dominio desde el que estás entrando (siempre https detrás del proxy)
+        'webhook_url': 'https://' + request.get_host() + reverse('whatsapp_webhook'),
+        'token_sugerido': secrets.token_urlsafe(24),
     })
 
 

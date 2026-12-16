@@ -218,7 +218,8 @@ class ConfiguracionTiendaForm(forms.ModelForm):
     
     class Meta:
         model = ConfiguracionTienda
-        fields = ['porcentaje_descuento_global', 'precio_minimo_descuento', 'descuento_activo', 'api_key_secret', 'groq_api_key', 'resend_api_key']
+        fields = ['porcentaje_descuento_global', 'precio_minimo_descuento', 'descuento_activo', 'api_key_secret', 'groq_api_key', 'resend_api_key',
+                  'whatsapp_verify_token', 'whatsapp_access_token', 'whatsapp_phone_id', 'whatsapp_waba_id', 'whatsapp_app_secret']
         widgets = {
             'porcentaje_descuento_global': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'max': '100'}),
             'precio_minimo_descuento': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
@@ -234,6 +235,9 @@ class ConfiguracionTiendaForm(forms.ModelForm):
             self.fields['groq_api_key'].required = False
         if 'resend_api_key' in self.fields:
             self.fields['resend_api_key'].required = False
+        for f in ('whatsapp_verify_token', 'whatsapp_access_token', 'whatsapp_phone_id', 'whatsapp_waba_id', 'whatsapp_app_secret'):
+            self.fields[f].required = False
+            self.fields[f].widget = forms.TextInput(attrs={'class': 'form-control font-monospace', 'autocomplete': 'off'})
 
     def _conservar_si_vacio(self, campo):
         """Una clave guardada no se borra por dejar el campo vacío al guardar otros ajustes."""
@@ -247,6 +251,16 @@ class ConfiguracionTiendaForm(forms.ModelForm):
 
     def clean_groq_api_key(self):
         return self._conservar_si_vacio('groq_api_key')
+
+    # Las claves de WhatsApp tampoco se borran por guardar con el campo vacío
+    def clean_whatsapp_access_token(self):
+        return self._conservar_si_vacio('whatsapp_access_token')
+
+    def clean_whatsapp_app_secret(self):
+        return self._conservar_si_vacio('whatsapp_app_secret')
+
+    def clean_whatsapp_verify_token(self):
+        return self._conservar_si_vacio('whatsapp_verify_token')
 
 
 class CodigoPromocionalForm(forms.ModelForm):

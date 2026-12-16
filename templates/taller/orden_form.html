@@ -1171,6 +1171,7 @@
                             Repuestos en la Orden
                             <span class="badge" id="repuestosCountBadge">0 repuestos</span>
                         </div>
+                        <div id="stockAviso" class="alert alert-danger py-2 mx-3 mt-3 mb-0" style="display:none"></div>
                         <div class="items-list" id="repuestosList">
                             <div class="empty-state">
                                 <i class="fas fa-boxes"></i>
@@ -2419,9 +2420,26 @@ function addProductToFormset(product) {
     calculateTotals();
 }
 
+// Repuestos cuya cantidad supera el stock actual: se podrá guardar la orden, pero no cobrarla hasta reponer
+function repuestosSinStock() {
+    return repuestosFormset.filter(i => Number(i.quantity) > Number(i.stock || 0));
+}
+
+function renderStockAviso() {
+    const el = document.getElementById('stockAviso');
+    if (!el) return;
+    const faltan = repuestosSinStock();
+    if (!faltan.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    el.style.display = '';
+    el.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i><strong>Falta stock de ' + faltan.length + ' repuesto' + (faltan.length > 1 ? 's' : '') + ':</strong><ul class="mb-0 ps-3">' +
+        faltan.map(i => '<li>' + escapeHtml(i.name) + ': la orden usa ' + i.quantity + ' y hay ' + (i.stock || 0) + ' en inventario</li>').join('') +
+        '</ul><div class="small mt-1">Se puede guardar la orden, pero <b>no se podrá cobrar en el POS</b> hasta ajustar el inventario o bajar la cantidad.</div>';
+}
+
 function updateRepuestosDisplay() {
     const repuestosList = document.getElementById('repuestosList');
     if (!repuestosList) return;
+    renderStockAviso();
     
     if (repuestosFormset.length === 0) {
         repuestosList.innerHTML = `
@@ -2456,6 +2474,7 @@ function updateRepuestosDisplay() {
                         </div>` :
                         `<div class="item-price">$${item.price.toFixed(2)} c/u | Stock: ${item.stock || 0}</div>`
                     }
+                    ${Number(item.quantity) > Number(item.stock || 0) ? `<div class="text-danger small fw-bold"><i class="fas fa-exclamation-triangle"></i> Solo hay ${item.stock || 0} en stock</div>` : ''}
                 </div>
                 <div class="quantity-controls">
                     <button type="button" class="qty-btn" onclick="updateRepuestoQuantity(${index}, ${item.quantity - 1})">
@@ -2586,6 +2605,12 @@ function updateResumen() {
             `<li>${escapeHtml(item.name)} - Cant: ${item.quantity}</li>`
           ).join('') + '</ul>'
         : '<p style="color: #999;">Sin repuestos</p>';
+    const sinStockRes = repuestosSinStock();
+    if (sinStockRes.length) {
+        repuestosHTML = '<div class="alert alert-danger py-2 mb-2"><i class="fas fa-exclamation-triangle me-1"></i><strong>Falta stock:</strong> ' +
+            sinStockRes.map(i => escapeHtml(i.name) + ' (usa ' + i.quantity + ', hay ' + (i.stock || 0) + ')').join('; ') +
+            '. No se podrá cobrar en el POS hasta reponer.</div>' + repuestosHTML;
+    }
     document.getElementById('resumenRepuestos').innerHTML = repuestosHTML;
 }
 
@@ -2611,6 +2636,15 @@ document.getElementById('wizardForm').addEventListener('submit', function(e) {
     if (sinTecnico.length) {
         alert('⚠️ Falta elegir el técnico de: ' + sinTecnico.map(i => i.name).join(', '));
         CONFIG.currentStep = 3;
+        updateWizard();
+        return false;
+    }
+
+    // Aviso de stock: no bloquea, pero que se guarde sabiendo que no se podrá cobrar
+    const faltanStock = repuestosSinStock();
+    if (faltanStock.length && !confirm('⚠️ Falta stock de:\n\n' + faltanStock.map(i => '• ' + i.name + ': la orden usa ' + i.quantity + ', hay ' + (i.stock || 0)).join('\n') +
+        '\n\nPuedes guardar la orden, pero NO se podrá cobrar en el POS hasta ajustar el inventario o bajar la cantidad.\n\n¿Guardar de todos modos?')) {
+        CONFIG.currentStep = 4;
         updateWizard();
         return false;
     }

@@ -457,6 +457,13 @@ class ConfiguracionTienda(models.Model):
         verbose_name=_('Clave de API Resend (Emails)'),
         help_text=_('Clave de API de Resend para el envío de facturas por correo electrónico (ej: re_...)')
     )
+    # --- WhatsApp Business (Meta Cloud API): se guardan aquí, no en archivos del servidor ---
+    whatsapp_verify_token = models.CharField(max_length=120, blank=True, default='', verbose_name=_('WhatsApp: token de verificación del webhook'),
+                                             help_text=_('Texto que tú inventas; el mismo va en Meta al configurar el webhook'))
+    whatsapp_access_token = models.CharField(max_length=600, blank=True, default='', verbose_name=_('WhatsApp: token de acceso permanente'))
+    whatsapp_phone_id = models.CharField(max_length=60, blank=True, default='', verbose_name=_('WhatsApp: ID del número de teléfono'))
+    whatsapp_waba_id = models.CharField(max_length=60, blank=True, default='', verbose_name=_('WhatsApp: ID de la cuenta de WhatsApp Business'))
+    whatsapp_app_secret = models.CharField(max_length=120, blank=True, default='', verbose_name=_('WhatsApp: secreto de la app (firma de mensajes)'))
     fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     class Meta:

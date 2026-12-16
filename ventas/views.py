@@ -1120,6 +1120,13 @@ def api_probar_impresora(request):
             'message': f'Error al procesar impresión: {str(e)}'
         })
 
+class StockOrdenInsuficiente(Exception):
+    """Algún repuesto de la orden de trabajo supera el stock disponible: no se cobra nada."""
+    def __init__(self, faltantes):
+        self.faltantes = faltantes          # [{'producto', 'codigo', 'disponible', 'necesita'}]
+        super().__init__('; '.join(f"{f['producto']}: hay {f['disponible']}, necesita {f['necesita']}" for f in faltantes))
+
+
 class TotalDiscrepancia(Exception):
     """El total mostrado en el POS no coincide con el que calcula el servidor."""
     def __init__(self, total_cliente, total_servidor):
@@ -1327,14 +1334,23 @@ def api_procesar_venta_pos_mejorado(request):
                     es_servicio=True
                 )
 
+            # Primero se revisa TODO el stock de la orden y se avisa de todo lo que falta de una vez
+            # (antes paraba en el primero y el cajero iba descubriendo uno por uno).
+            faltantes = []
+            for ro in orden.repuestos_utilizados.select_related('producto'):
+                prod = Producto.objects.select_for_update().get(pk=ro.producto_id)
+                if prod.stock_actual < ro.cantidad:
+                    faltantes.append({'producto': prod.nombre, 'codigo': prod.codigo_unico or '',
+                                      'disponible': str(prod.stock_actual), 'necesita': str(ro.cantidad)})
+            if faltantes:
+                raise StockOrdenInsuficiente(faltantes)
+
             for ro in orden.repuestos_utilizados.all():
                 producto = Producto.objects.select_for_update().get(pk=ro.producto_id)
                 cant = ro.cantidad
                 if producto.stock_actual < cant:
-                    raise Exception(
-                        f'Stock insuficiente para {producto.nombre}. Disponible: {producto.stock_actual}, '
-                        f'la orden necesita {cant}'
-                    )
+                    raise StockOrdenInsuficiente([{'producto': producto.nombre, 'codigo': producto.codigo_unico or '',
+                                                   'disponible': str(producto.stock_actual), 'necesita': str(cant)}])
                 # El precio del repuesto es FINAL (igual que al vender el producto suelto en el POS):
                 # con "Incluye IVA" el 15% ya viene adentro, se separa (no se suma encima).
                 # Igual que el POS normal: se guarda el precio UNITARIO SIN IVA; DetalleVenta.save()
@@ -1562,6 +1578,19 @@ def api_procesar_venta_pos_mejorado(request):
                 f'(${e.total_servidor}). La venta NO se guardó y NO debes cobrarla así. '
                 f'Recarga la página con Ctrl+Shift+R (también la PWA) y vuelve a armar la venta. '
                 f'Si se repite, avisa al administrador.'
+            ),
+        })
+    except StockOrdenInsuficiente as e:
+        transaction.set_rollback(True)
+        logger.warning(f"Venta POS rechazada por stock de la orden: {e}")
+        lineas = '; '.join(f"{f['producto']} (hay {f['disponible']}, la orden necesita {f['necesita']})" for f in e.faltantes)
+        return JsonResponse({
+            'success': False,
+            'code': 'STOCK_INSUFICIENTE',
+            'faltantes': e.faltantes,
+            'message': (
+                f'No hay stock suficiente para cobrar esta orden: {lineas}. La venta NO se guardó. '
+                f'Corrige el inventario (Ajustar stock) si la mercadería sí está, o baja la cantidad en la orden, y vuelve a cobrar.'
             ),
         })
     except Exception as e:

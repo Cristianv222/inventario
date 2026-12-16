@@ -11,6 +11,7 @@ from django.urls import re_path
 from django.urls import re_path
 from django.http import FileResponse, HttpResponse
 import os
+from core import whatsapp_webhook
 
 def serve_sw(request):
     path_sw = os.path.join(settings.BASE_DIR, 'sw.js')
@@ -43,6 +44,7 @@ urlpatterns = [
     path('taller/', include('taller.urls', namespace='taller')),
     path('reportes/', include('reportes.urls', namespace='reportes')),
     path('hardware/', include('hardware_integration.urls', namespace='hardware_integration')),
+    path('api/whatsapp/webhook/', whatsapp_webhook.webhook, name='whatsapp_webhook'),
     path('api/hardware/', include('hardware_integration.api.urls', namespace='hardware_api')),
     path('electronic-invoicing/', include(('electronic_invoicing.urls', 'electronic_invoicing'), namespace='electronic_invoicing')),
     path('finanzas/', include('finanzas.urls', namespace='finanzas')),

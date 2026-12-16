@@ -1269,6 +1269,7 @@
                         <button type="button" class="btn btn-sm btn-outline-danger" onclick="cancelOrderCharge()">
                             <i class="bi bi-x-circle"></i> Quitar orden
                         </button>
+                        <div id="orderStockAviso" class="w-100 alert alert-danger py-2 mb-0" style="display:none"></div>
                     </div>
                     <div class="cart-items" id="cartItems">
                         <div class="empty-cart">
@@ -3191,6 +3192,12 @@
                         resetPOS();
                     }
                 } else {
+                    if (data.code === 'STOCK_INSUFICIENTE') {
+                        // No se cobró nada: se muestra qué falta, producto por producto
+                        const lineas = (data.faltantes || []).map(f => '• ' + f.producto + ': hay ' + f.disponible + ', la orden necesita ' + f.necesita).join('\n');
+                        alert('⚠️ NO SE PUDO COBRAR: FALTA STOCK\n\n' + lineas +
+                              '\n\nLa venta NO se guardó.\n• Si la mercadería sí está, ajusta el stock del producto en Inventario.\n• Si no hay, baja la cantidad en la orden o repón el inventario.');
+                    }
                     if (data.code === 'TOTAL_MISMATCH') {
                         // El sistema NO guardó la venta: no se debe cobrar el valor de la pantalla.
                         alert('⚠️ VENTA NO REGISTRADA\n\n' + data.message);
@@ -3698,6 +3705,8 @@
         currentOrderInfo = null;
         const banner = document.getElementById('orderBanner');
         if (banner) banner.style.display = 'none';
+        const avisoStock = document.getElementById('orderStockAviso');
+        if (avisoStock) { avisoStock.style.display = 'none'; avisoStock.innerHTML = ''; }
         const idEl = document.getElementById('selectedOrderId');
         if (idEl) idEl.value = '';
     }
@@ -3783,6 +3792,15 @@
         });
 
         showToast('Orden ' + orderData.numero_orden + ' cargada - Total: $' + orderData.precio_total.toFixed(2), 'success');
+        const avisoEl = document.getElementById('orderStockAviso');
+        if (avisoEl) {
+            if (sinStock.length) {
+                avisoEl.style.display = '';
+                avisoEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Falta stock, no se podrá cobrar así:</strong><ul class="mb-0 ps-3">' +
+                    sinStock.map(t => '<li>' + escapeHtml(t) + '</li>').join('') +
+                    '</ul><div class="small mt-1">Ajusta el stock en Inventario si la mercadería sí está, o corrige la cantidad en la orden.</div>';
+            } else { avisoEl.style.display = 'none'; avisoEl.innerHTML = ''; }
+        }
         if (sinStock.length) {
             showToast('Sin stock suficiente: ' + sinStock.join('; ') + '. Quita esa línea o ingresa inventario antes de cobrar.', 'warning');
         }
