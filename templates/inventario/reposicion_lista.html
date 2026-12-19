@@ -44,16 +44,15 @@
     </div>
     <div class="table-responsive">
         <table class="table mb-0">
-            <thead><tr><th>Producto</th><th class="text-center">Queda</th><th class="text-center">Pedir</th><th>Nota</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Producto</th><th class="text-center">Stock actual</th><th>Nota</th><th>Estado</th><th></th></tr></thead>
             <tbody>
             {% for s in items %}
-            <tr class="rp-fila" data-id="{{ s.id }}" data-nombre="{{ s.nombre_producto }}" data-cant="{{ s.cantidad|floatformat:"-2" }}">
+            <tr class="rp-fila" data-id="{{ s.id }}" data-nombre="{{ s.nombre_producto }}" data-stock="{% if s.stock_reportado != None %}{{ s.stock_reportado|floatformat:"-2" }}{% endif %}">
                 <td>
                     <div class="fw-bold">{{ s.nombre_producto }} {% if s.urgente %}<span class="rp-urg">URGENTE</span>{% endif %}</div>
                     <div class="text-muted small">{% if s.producto %}{{ s.producto.codigo_unico }}{% else %}Producto nuevo (no está en inventario){% endif %}{% if s.orden_numero %} · Orden {{ s.orden_numero }}{% endif %}</div>
                 </td>
                 <td class="text-center">{% if s.stock_reportado != None %}{{ s.stock_reportado|floatformat:"-2" }}{% else %}-{% endif %}</td>
-                <td class="text-center fw-bold">{{ s.cantidad|floatformat:"-2" }}</td>
                 <td class="small">{{ s.nota }}<div class="text-muted">{{ s.solicitado_por.get_full_name|default:s.solicitado_por.usuario }} · {{ s.fecha_solicitud|date:"d/m H:i" }}</div></td>
                 <td><span class="rp-est rp-{{ s.estado }}">{{ s.get_estado_display }}</span></td>
                 <td class="text-end text-nowrap">
@@ -96,7 +95,7 @@
     }));
     document.querySelectorAll('.rp-grupo').forEach(g => {
         const filas = Array.from(g.querySelectorAll('.rp-fila'));
-        const texto = 'Hola, necesito pedir para VP Motos (' + g.dataset.marca + '):\n' + filas.map(f => '- ' + f.dataset.cant + ' x ' + f.dataset.nombre).join('\n');
+        const texto = 'Hola, necesito cotizar para VP Motos (' + g.dataset.marca + '):\n' + filas.map(f => '- ' + f.dataset.nombre + (f.dataset.stock !== '' ? ' (stock actual: ' + f.dataset.stock + ')' : '')).join('\n');
         g.querySelector('[data-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
         g.querySelector('[data-copiar]').addEventListener('click', function () {
             (navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject()).then(() => { this.textContent = 'Copiada'; setTimeout(() => this.textContent = 'Copiar lista', 1500); }).catch(() => prompt('Copia la lista:', texto));

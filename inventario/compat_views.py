@@ -89,6 +89,7 @@ def api_compat_sugerir_ia(request, producto_id):
     from taller.ia_partes import sugerir_compatibilidad
     p = get_object_or_404(Producto.objects.select_related('marca'), pk=producto_id)
     res = sugerir_compatibilidad(p)
-    if res is None:
-        return JsonResponse({'success': False, 'message': 'La IA no está disponible (revisa la clave de Groq en Configuración) o no respondió.'})
-    return JsonResponse({'success': True, 'sugerencias': res})
+    from taller import ia_partes
+    aviso = ia_partes.ULTIMO_ERROR_IA
+    return JsonResponse({'success': True, 'sugerencias': res,
+                         'aviso_ia': ('La IA no respondió: ' + aviso) if aviso else ''})

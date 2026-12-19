@@ -74,30 +74,29 @@ def api_reposicion_marcas(request):
 @login_required
 @require_POST
 def api_reposicion_crear(request):
+    """Recepción avisa que algo se acaba: producto, marca y stock actual. Cuánto pedir lo decide otra persona."""
     d = _body(request)
     producto = Producto.objects.select_related('marca').filter(pk=d.get('producto_id')).first() if d.get('producto_id') else None
     nombre = (producto.nombre if producto else str(d.get('nombre', '')).strip())[:200]
     if not nombre:
         return JsonResponse({'success': False, 'message': 'Indica qué producto hay que pedir.'})
-    cantidad = _dec(d.get('cantidad'), Decimal('1'))
-    if cantidad <= 0:
-        return JsonResponse({'success': False, 'message': 'La cantidad a pedir debe ser mayor que cero.'})
     marca = producto.marca if producto and producto.marca_id else Marca.objects.filter(pk=d.get('marca_id')).first()
     marca_texto = '' if marca else str(d.get('marca_texto', '')).strip()[:80]
+    if not marca and not marca_texto:
+        return JsonResponse({'success': False, 'message': 'Indica la marca del producto, para saber a quién pedírselo.'})
     stock = _dec(d.get('stock'), None)
+    if stock is None:
+        return JsonResponse({'success': False, 'message': 'Indica el stock actual (cuántos quedan). Si no queda ninguno, pon 0.'})
     nota = str(d.get('nota', '')).strip()[:250]
     orden = str(d.get('orden', '')).strip()[:30]
 
-    # Si ya hay una solicitud abierta del mismo producto, se suma en lugar de duplicarla
-    existente = None
+    # Si ya hay una solicitud pendiente del mismo producto, solo se actualiza (no se duplica)
     if producto:
         existente = SolicitudReposicion.objects.filter(producto=producto, estado='PENDIENTE').first()
-    elif nombre:
+    else:
         existente = SolicitudReposicion.objects.filter(producto__isnull=True, nombre_producto__iexact=nombre, estado='PENDIENTE').first()
     if existente:
-        existente.cantidad += cantidad
-        if stock is not None:
-            existente.stock_reportado = stock
+        existente.stock_reportado = stock
         if d.get('urgente'):
             existente.urgente = True
         extra = ' | '.join(x for x in [nota, ('Orden ' + orden) if orden else ''] if x)
@@ -105,11 +104,10 @@ def api_reposicion_crear(request):
             existente.nota = (existente.nota + ' | ' + extra if existente.nota else extra)[:250]
         existente.save()
         return JsonResponse({'success': True, 'sumada': True, 'id': existente.id,
-                             'message': f'Ya estaba en la lista: se sumó. Ahora hay que pedir {format(existente.cantidad.normalize(), "f")}.'})
+                             'message': 'Ya estaba en la lista de pedidos: se actualizó el stock.'})
     s = SolicitudReposicion.objects.create(
         producto=producto, nombre_producto=nombre, marca=marca, marca_texto=marca_texto,
-        stock_reportado=stock if stock is not None else (producto.stock_actual if producto else None),
-        cantidad=cantidad, nota=nota, urgente=bool(d.get('urgente')), orden_numero=orden,
+        stock_reportado=stock, cantidad=1, nota=nota, urgente=bool(d.get('urgente')), orden_numero=orden,
         solicitado_por=request.user)
     return JsonResponse({'success': True, 'sumada': False, 'id': s.id, 'message': 'Agregado a la lista de pedidos.'})
 

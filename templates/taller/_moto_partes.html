@@ -6,16 +6,25 @@
     .mp-grid { display:grid; grid-template-columns: minmax(280px, 1.1fr) minmax(260px, 1fr); gap:1rem; }
     @media (max-width: 900px) { .mp-grid { grid-template-columns: 1fr; } }
     .mp-svg { width:100%; height:auto; background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; }
-    .mp-svg .zona { fill:#e5e7eb; stroke:#6b7280; stroke-width:2; cursor:pointer; transition:fill .12s; }
-    .mp-svg .zona.nolleno { fill:none; }
-    .mp-svg .zona:hover { fill:#d1d5db; }
-    .mp-svg .zona.parcial { fill:#fecaca; stroke:#dc2626; }
-    .mp-svg .zona.total { fill:#ef4444; stroke:#991b1b; }
-    .mp-svg .linea { fill:none; stroke:#9ca3af; stroke-width:5; stroke-linecap:round; pointer-events:none; }
-    .mp-svg .zona-linea { fill:none; stroke:#6b7280; stroke-width:7; stroke-linecap:round; cursor:pointer; }
-    .mp-svg .zona-linea:hover { stroke:#374151; }
+    .mp-svg .fijo-l { fill:none; stroke:#e5e7eb; stroke-width:3; pointer-events:none; }
+    .mp-svg .radio { stroke:#d1d5db; stroke-width:9; stroke-linecap:round; pointer-events:none; }
+    .mp-svg .muelle, .mp-svg .det, .mp-svg .linea { stroke:#9ca3af; stroke-width:3; fill:none; pointer-events:none; }
+    .mp-svg .zona { fill:#1f2937; stroke:#f9fafb; stroke-width:2.5; stroke-linejoin:round; cursor:pointer; transition:fill .12s, stroke .12s; }
+    .mp-svg .zona.nolleno { fill:none; stroke:#1f2937; stroke-width:24; }
+    .mp-svg .zona.nolleno.disco { stroke:#9ca3af; stroke-width:7; }
+    .mp-svg .zona-linea { fill:none; stroke:#374151; stroke-linecap:round; cursor:pointer; transition:stroke .12s; }
+    .mp-svg g[data-zona]:hover .zona:not(.nolleno) { fill:#374151; }
+    .mp-svg g[data-zona]:hover .zona-linea { stroke:#6b7280; }
+    .mp-svg g[data-zona]:hover .zona.nolleno:not(.disco) { stroke:#374151; }
+    .mp-svg .zona.parcial { fill:#f87171; } .mp-svg .zona.total { fill:#dc2626; }
+    .mp-svg .zona.nolleno.parcial { fill:none; stroke:#f87171; } .mp-svg .zona.nolleno.total { fill:none; stroke:#dc2626; }
     .mp-svg .zona-linea.parcial { stroke:#f87171; } .mp-svg .zona-linea.total { stroke:#dc2626; }
-    .mp-svg .etq { font-size:11px; fill:#6b7280; pointer-events:none; font-weight:600; }
+    .mp-svg .cable { fill:none; stroke:#6b7280; stroke-width:2; stroke-dasharray:3 4; stroke-linecap:round; pointer-events:none; opacity:.8; }
+    .mp-svg .cable.parcial, .mp-svg .cable.total { stroke:#ef4444; stroke-width:3.5; stroke-dasharray:none; opacity:1; }
+    .mp-svg .pt { fill:#f3f4f6; stroke:#374151; stroke-width:2.5; cursor:pointer; }
+    .mp-svg .pt.on { fill:#ef4444; stroke:#7f1d1d; }
+    .mp-svg .pt:hover { stroke:#ef4444; }
+    .mp-svg .etq { font-size:12px; fill:#6b7280; pointer-events:none; font-weight:600; }
     .mp-zona-nombre { font-weight:700; color:#111827; margin-bottom:.4rem; }
     .mp-chips { display:flex; flex-wrap:wrap; gap:.4rem; }
     .mp-chip { border:1px solid #d1d5db; background:#fff; color:#374151; border-radius:999px; padding:.25rem .7rem; font-size:.82rem; font-weight:600; cursor:pointer; }
@@ -39,37 +48,91 @@
 
     <div class="mp-grid">
         <div>
-            <svg class="mp-svg" viewBox="0 0 640 340" role="img" aria-label="Moto con zonas seleccionables" id="mpSvg">
-                <!-- Chasis (decorativo) -->
-                <path class="linea" d="M120 250 L215 165 L300 165 L430 165 L470 110"/>
-                <path class="linea" d="M215 165 L250 250 L330 250 L430 165"/>
-                <!-- Llantas -->
-                <g data-zona="llanta_tras"><circle class="zona nolleno" cx="120" cy="250" r="62" stroke-width="10"/><circle class="zona" cx="120" cy="250" r="10"/></g>
-                <g data-zona="llanta_del"><circle class="zona nolleno" cx="520" cy="250" r="62" stroke-width="10"/><circle class="zona" cx="520" cy="250" r="10"/></g>
-                <!-- Frenos -->
-                <g data-zona="frenos_tras"><circle class="zona" cx="120" cy="250" r="30" style="fill-opacity:.55"/></g>
-                <g data-zona="frenos_del"><circle class="zona" cx="520" cy="250" r="30" style="fill-opacity:.55"/><rect class="zona" x="528" y="215" width="14" height="26" rx="3"/></g>
-                <!-- Suspensión -->
-                <g data-zona="suspension_del"><path class="zona-linea" d="M468 112 L512 245"/></g>
-                <g data-zona="suspension_tras"><path class="zona-linea" d="M218 150 L186 238"/></g>
-                <!-- Transmisión (cadena) -->
-                <g data-zona="transmision"><path class="zona-linea" d="M132 228 L262 238" stroke-dasharray="2 6"/><circle class="zona" cx="120" cy="250" r="16" style="fill-opacity:.9"/></g>
-                <!-- Motor -->
-                <g data-zona="motor"><rect class="zona" x="250" y="195" width="110" height="75" rx="10"/><rect class="zona" x="278" y="160" width="52" height="38" rx="6"/></g>
-                <!-- Escape -->
-                <g data-zona="escape"><path class="zona-linea" d="M300 272 Q330 300 250 292 L170 292"/><rect class="zona" x="95" y="282" width="85" height="22" rx="10"/></g>
-                <!-- Tanque / combustible -->
-                <g data-zona="combustible"><path class="zona" d="M300 120 Q360 95 430 118 L425 160 L300 160 Z"/></g>
-                <!-- Asiento y carrocería -->
-                <g data-zona="carroceria"><path class="zona" d="M170 135 Q220 118 295 128 L295 152 L165 160 Z"/><path class="zona" d="M80 170 Q110 150 170 160 L165 175 L90 190 Z"/></g>
-                <!-- Eléctrico: batería y faro -->
-                <g data-zona="electrico"><rect class="zona" x="205" y="172" width="38" height="26" rx="4"/><circle class="zona" cx="548" cy="138" r="18"/><rect class="zona" x="362" y="205" width="34" height="22" rx="4"/></g>
-                <!-- Dirección y mandos -->
-                <g data-zona="direccion"><path class="zona-linea" d="M452 98 L505 88"/><circle class="zona" cx="452" cy="98" r="8"/></g>
-                <!-- Tablero -->
-                <g data-zona="tablero"><rect class="zona" x="482" y="62" width="34" height="18" rx="5"/></g>
-                <text class="etq" x="14" y="24">Toca una zona de la moto</text>
-            </svg>
+            <svg class="mp-svg" viewBox="0 0 800 440" role="img" aria-label="Moto con zonas seleccionables" id="mpSvg">
+<g data-zona="llanta_tras"><title>Llanta trasera</title>
+<circle class="zona nolleno" cx="175" cy="320" r="92"/>
+<circle class="fijo-l" cx="175" cy="320" r="72"/><circle class="fijo-l" cx="175" cy="320" r="64"/><line class="radio" x1="190" y1="325" x2="234" y2="339"/><line class="radio" x1="175" y1="336" x2="175" y2="382"/><line class="radio" x1="160" y1="325" x2="116" y2="339"/><line class="radio" x1="166" y1="307" x2="139" y2="270"/><line class="radio" x1="184" y1="307" x2="211" y2="270"/>
+<circle class="zona" cx="175" cy="320" r="13"/></g>
+
+<g data-zona="llanta_del"><title>Llanta delantera</title>
+<circle class="zona nolleno" cx="635" cy="320" r="92"/>
+<circle class="fijo-l" cx="635" cy="320" r="72"/><circle class="fijo-l" cx="635" cy="320" r="64"/><line class="radio" x1="650" y1="325" x2="694" y2="339"/><line class="radio" x1="635" y1="336" x2="635" y2="382"/><line class="radio" x1="620" y1="325" x2="576" y2="339"/><line class="radio" x1="626" y1="307" x2="599" y2="270"/><line class="radio" x1="644" y1="307" x2="671" y2="270"/>
+<circle class="zona" cx="635" cy="320" r="13"/></g>
+
+<g data-zona="frenos_tras"><title>Frenos traseros</title>
+<circle class="zona nolleno disco" cx="175" cy="320" r="47"/>
+<polygon class="zona" points="214,352 242,344 248,360 222,372"/></g>
+<g data-zona="frenos_del"><title>Frenos delanteros</title>
+<circle class="zona nolleno disco" cx="635" cy="320" r="50"/>
+<polygon class="zona" points="590,345 616,357 606,378 584,366"/></g>
+
+<g data-zona="suspension_tras"><title>Suspensión trasera</title>
+<polygon class="zona" points="178,308 318,286 326,318 180,334"/>
+<line class="zona-linea" x1="252" y1="232" x2="268" y2="300" style="stroke-width:9"/>
+<path class="muelle" d="M246 246 l14 -4 M248 256 l14 -4 M250 266 l14 -4 M252 276 l14 -4 M254 286 l14 -4"/></g>
+<g data-zona="transmision"><title>Transmisión (cadena, piñón, catalina)</title>
+<line class="zona-linea" x1="175" y1="292" x2="338" y2="304" style="stroke-width:5"/>
+<line class="zona-linea" x1="175" y1="350" x2="338" y2="334" style="stroke-width:5"/>
+<circle class="zona" cx="175" cy="320" r="27"/><circle class="zona" cx="338" cy="319" r="17"/></g>
+
+<g data-zona="carroceria"><title>Carrocería y asiento</title>
+<polygon class="zona" points="58,186 150,200 305,238 322,266 120,258 84,236"/>
+<polygon class="zona" points="40,252 92,240 122,266 70,284"/>
+<polygon class="zona" points="452,196 520,186 546,232 486,264 462,240"/>
+<polygon class="zona" points="332,372 498,376 520,346 440,350"/>
+<path class="zona" d="M548 236 Q636 184 716 244 L702 254 Q636 214 564 256 Z"/></g>
+
+<g data-zona="motor"><title>Motor</title>
+<polygon class="zona" points="322,290 470,284 484,346 342,354 316,322"/>
+<polygon class="zona" points="412,262 482,252 508,290 454,296"/>
+<polygon class="zona" points="318,250 356,246 366,282 326,286"/>
+<path class="det" d="M424 268 l54 -10 M430 278 l58 -10 M436 288 l54 -9"/>
+<circle class="zona" cx="368" cy="322" r="24"/><circle class="det" cx="368" cy="322" r="10"/></g>
+<g data-zona="escape"><title>Escape</title>
+<path class="zona-linea" d="M486 304 Q512 366 462 372 L364 370" style="stroke-width:13"/>
+<rect class="zona" x="268" y="356" width="104" height="26" rx="13"/></g>
+<g data-zona="combustible"><title>Tanque de combustible</title>
+<polygon class="zona" points="296,240 334,176 402,150 470,158 528,200 504,238 442,230 372,242"/>
+<path class="linea" d="M340 184 L386 206 L470 208 M402 150 L412 196"/></g>
+
+<g data-zona="suspension_del"><title>Suspensión delantera</title>
+<polygon class="zona" points="534,158 562,148 654,316 628,328"/>
+<polygon class="zona" points="612,296 664,300 660,346 618,344"/></g>
+<g data-zona="direccion"><title>Dirección y manubrio</title>
+<polygon class="zona" points="528,142 558,132 564,152 536,164"/>
+<line class="zona-linea" x1="540" y1="136" x2="474" y2="100" style="stroke-width:9"/>
+<rect class="zona" x="446" y="88" width="32" height="14" rx="6" transform="rotate(28 462 95)"/>
+<polygon class="zona" points="492,82 520,74 530,90 502,100"/></g>
+<g data-zona="tablero"><title>Tablero</title>
+<polygon class="zona" points="510,122 544,110 556,132 524,142"/></g>
+<g data-zona="carroceria"><title>Carrocería (frontal)</title>
+<polygon class="zona" points="552,128 606,138 622,190 580,214 558,176"/></g>
+
+<g data-zona="electrico"><title>Sistema eléctrico</title>
+<path class="cable" d="M250 246 Q268 250 285 248"/><path class="cable" d="M285 248 Q320 240 358 248"/><path class="cable" d="M358 248 Q400 246 440 258"/><path class="cable" d="M250 246 Q290 272 330 296 L350 318"/><path class="cable" d="M350 318 Q300 290 207 246"/><path class="cable" d="M250 246 Q360 238 498 240 Q528 232 560 206 L588 174"/><path class="cable" d="M250 246 Q170 232 68 206"/><path class="cable" d="M68 206 L96 240"/><path class="cable" d="M588 174 Q560 150 526 128 L492 108"/><path class="cable" d="M588 174 L606 204"/><path class="cable" d="M498 240 L520 304"/><path class="cable" d="M350 318 L388 324 L414 302"/>
+<circle class="pt" data-parte="bateria" cx="250" cy="246" r="7"><title>Batería</title></circle>
+<circle class="pt" data-parte="cdi" cx="285" cy="248" r="7"><title>CDI / ECU</title></circle>
+<circle class="pt" data-parte="bobina_cdi" cx="358" cy="248" r="7"><title>Bobina de alta</title></circle>
+<circle class="pt" data-parte="bujia" cx="440" cy="258" r="7"><title>Bujía</title></circle>
+<circle class="pt" data-parte="regulador" cx="207" cy="246" r="7"><title>Regulador / rectificador</title></circle>
+<circle class="pt" data-parte="carga" cx="350" cy="320" r="7"><title>Estator / magneto</title></circle>
+<circle class="pt" data-parte="coronilla" cx="388" cy="324" r="7"><title>Coronilla / Bendix</title></circle>
+<circle class="pt" data-parte="arranque" cx="414" cy="302" r="7"><title>Motor de arranque</title></circle>
+<circle class="pt" data-parte="rele_arranque" cx="300" cy="270" r="7"><title>Relé de arranque</title></circle>
+<circle class="pt" data-parte="captor" cx="330" cy="296" r="7"><title>Bobina captora</title></circle>
+<circle class="pt" data-parte="luces" cx="588" cy="174" r="7"><title>Faro</title></circle>
+<circle class="pt" data-parte="stop" cx="68" cy="206" r="7"><title>Stop</title></circle>
+<circle class="pt" data-parte="direccionales" cx="606" cy="204" r="7"><title>Direccional delantera</title></circle>
+<circle class="pt" data-parte="direccionales" cx="96" cy="240" r="7"><title>Direccional trasera</title></circle>
+<circle class="pt" data-parte="flasher" cx="498" cy="240" r="7"><title>Flasher</title></circle>
+<circle class="pt" data-parte="bocina" cx="560" cy="206" r="7"><title>Pito</title></circle>
+<circle class="pt" data-parte="switch" cx="492" cy="108" r="7"><title>Switch / botones</title></circle>
+<circle class="pt" data-parte="sensores" cx="520" cy="304" r="7"><title>Sensores</title></circle>
+<circle class="pt" data-parte="cableado" cx="152" cy="236" r="7"><title>Cableado y fusibles</title></circle>
+</g>
+
+<text class="etq" x="14" y="24">Toca una zona o un punto eléctrico</text>
+</svg>
             <div class="mp-ia">
                 <label class="form-label small fw-bold mb-1" for="mpTexto">Lo que pidió el cliente</label>
                 <textarea id="mpTexto" rows="2" placeholder="Ej: revisión del sistema eléctrico, cambio de aceite, mantenimiento general, hace ruido al frenar..."></textarea>
@@ -120,10 +183,11 @@
         zonas.forEach(z => {
             const n = z.hijos.filter(h => sel.has(h.codigo)).length;
             const clase = n === 0 ? '' : (n === z.hijos.length ? 'total' : 'parcial');
-            root.querySelectorAll('[data-zona="' + z.codigo + '"] .zona, [data-zona="' + z.codigo + '"] .zona-linea').forEach(el => {
+            root.querySelectorAll('[data-zona="' + z.codigo + '"] .zona, [data-zona="' + z.codigo + '"] .zona-linea, [data-zona="' + z.codigo + '"] .cable').forEach(el => {
                 el.classList.remove('parcial', 'total'); if (clase) el.classList.add(clase);
             });
         });
+        root.querySelectorAll('[data-parte]').forEach(el => el.classList.toggle('on', sel.has(el.dataset.parte)));
         const cont = document.getElementById('mpSeleccionadas');
         const lista = [];
         zonas.forEach(z => z.hijos.forEach(h => { if (sel.has(h.codigo)) lista.push([z, h]); }));
@@ -155,6 +219,12 @@
 
     // Clic en la moto
     root.querySelectorAll('[data-zona]').forEach(g => g.addEventListener('click', () => abrirZona(g.dataset.zona)));
+    // Puntos del sistema eléctrico: un clic marca o quita esa pieza
+    root.querySelectorAll('[data-parte]').forEach(el => el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const c = el.dataset.parte; sel.has(c) ? sel.delete(c) : sel.add(c);
+        zonaAbierta = 'electrico'; refrescar();
+    }));
 
     // IA
     document.getElementById('mpBtnIA').addEventListener('click', function () {
@@ -171,7 +241,7 @@
             if (!j.success || !j.partes.length) { estado.textContent = 'No encontré partes con ese texto. Márcalas tocando la moto.'; return; }
             j.partes.forEach(p => sel.add(p.codigo));
             const motivos = j.partes.slice(0, 4).map(p => p.nombre + ' (' + p.motivo + ')').join('; ');
-            estado.textContent = j.partes.length + ' parte(s) marcadas' + (j.usada_ia ? ' con IA' : ' por palabras clave') + '. Revísalas. ' + motivos;
+            estado.textContent = j.partes.length + ' parte(s) marcadas' + (j.usada_ia ? ' con el diccionario y la IA' : ' con el diccionario de nombres') + '. Revísalas. ' + motivos;
             refrescar();
         }).catch(() => { btn.disabled = false; estado.textContent = 'No se pudo consultar. Marca las partes tocando la moto.'; });
     });

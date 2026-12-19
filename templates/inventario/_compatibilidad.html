@@ -79,14 +79,14 @@
             b.disabled = false;
             const cont = document.getElementById('cpSugerencias');
             if (!j.success) { msg(j.message, true); return; }
-            if (!j.sugerencias.length) { msg('La IA no está segura de a qué motos sirve. Agrégalas a mano.', true); cont.innerHTML = ''; return; }
+            if (!j.sugerencias.length) { msg((j.aviso_ia ? j.aviso_ia + '. ' : '') + 'No encontré motos para este producto por su nombre ni por su código. Agrégalas a mano; cada vez que registres una, el sistema aprende para los demás.', true); cont.innerHTML = ''; return; }
             msg('Revisa cada sugerencia antes de aceptarla: la IA puede equivocarse.');
-            cont.innerHTML = '<div class="fw-bold small mb-1">Sugerencias de la IA (por confirmar)</div>' + j.sugerencias.map((s, i) =>
-                '<div class="d-flex align-items-center gap-2 border rounded p-2 mb-1"><div class="flex-fill">' + esc(s.marca) + ' ' + esc(s.modelo) + ' <span class="text-muted small">' + (s.anio_desde || s.anio_hasta ? (s.anio_desde || '...') + ' a ' + (s.anio_hasta || 'hoy') : '') + '</span></div>' +
+            cont.innerHTML = (j.aviso_ia ? '<div class="small text-danger mb-1">' + esc(j.aviso_ia) + '</div>' : '') + '<div class="fw-bold small mb-1">Sugerencias (por confirmar)</div>' + j.sugerencias.map((s, i) =>
+                '<div class="d-flex align-items-center gap-2 border rounded p-2 mb-1"><div class="flex-fill">' + esc(s.marca) + ' ' + esc(s.modelo) + (s.motivo ? '<div class="text-muted small">' + esc(s.motivo) + '</div>' : '') + ' <span class="text-muted small">' + (s.anio_desde || s.anio_hasta ? (s.anio_desde || '...') + ' a ' + (s.anio_hasta || 'hoy') : '') + '</span></div>' +
                 '<button class="btn btn-sm btn-outline-primary" data-acep="' + i + '">Aceptar</button></div>').join('');
             cont.querySelectorAll('[data-acep]').forEach(btn => btn.addEventListener('click', () => {
                 const s = j.sugerencias[btn.dataset.acep];
-                post(base + 'compat/agregar/', { marca: s.marca, modelo: s.modelo, anio_desde: s.anio_desde, anio_hasta: s.anio_hasta, confirmado: false, origen: 'IA' }).then(() => { btn.closest('div.border').remove(); cargar(); });
+                post(base + 'compat/agregar/', { marca: s.marca, modelo: s.modelo, anio_desde: s.anio_desde, anio_hasta: s.anio_hasta, confirmado: false, origen: (s.motivo === 'Sugerido por la IA' ? 'IA' : 'MANUAL') }).then(() => { btn.closest('div.border').remove(); cargar(); });
             }));
         });
     });

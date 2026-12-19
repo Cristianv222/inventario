@@ -22,61 +22,152 @@ def _norm(t):
 
 
 def _clave_groq():
+    """Clave de Groq: la de Configuración de tienda; si no hay, la variable de entorno GROQ_API_KEY."""
     try:
         from inventario.services.pdf_parser import _get_groq_key
-        return _get_groq_key()
+        k = _get_groq_key()
+        if k:
+            return k
+    except Exception:
+        pass
+    try:
+        from django.conf import settings
+        return (getattr(settings, 'GROQ_API_KEY', '') or '').strip()
     except Exception:
         return ''
 
 
+ULTIMO_ERROR_IA = ''
+
+
 def _groq_json(prompt, max_tokens=600):
-    """Llama a Groq pidiendo JSON. Devuelve dict o None (sin clave, error o respuesta rara)."""
+    """Llama a Groq pidiendo JSON. Devuelve dict o None. El motivo del fallo queda en ULTIMO_ERROR_IA."""
+    global ULTIMO_ERROR_IA
+    ULTIMO_ERROR_IA = ''
     key = _clave_groq()
     if not key:
+        ULTIMO_ERROR_IA = 'No hay clave de Groq guardada.'
         return None
-    try:
-        import requests
-        r = requests.post(
-            'https://api.groq.com/openai/v1/chat/completions',
-            headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
-            json={'model': 'llama-3.3-70b-versatile', 'temperature': 0, 'max_tokens': max_tokens,
-                  'messages': [{'role': 'user', 'content': prompt}],
-                  'response_format': {'type': 'json_object'}},
-            timeout=20)
-        if r.status_code != 200:
-            logger.warning('Groq respondió %s', r.status_code)
+    import requests
+    for modelo in ('llama-3.3-70b-versatile', 'llama-3.1-8b-instant'):
+        try:
+            r = requests.post(
+                'https://api.groq.com/openai/v1/chat/completions',
+                headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
+                json={'model': modelo, 'temperature': 0, 'max_tokens': max_tokens,
+                      'messages': [{'role': 'user', 'content': prompt}],
+                      'response_format': {'type': 'json_object'}},
+                timeout=25)
+        except Exception as e:
+            ULTIMO_ERROR_IA = f'No se pudo conectar con Groq: {e}'
+            logger.warning(ULTIMO_ERROR_IA)
             return None
-        return json.loads(r.json()['choices'][0]['message']['content'])
-    except Exception as e:
-        logger.warning('Groq falló: %s', e)
-        return None
+        if r.status_code == 200:
+            try:
+                return json.loads(r.json()['choices'][0]['message']['content'])
+            except Exception as e:
+                ULTIMO_ERROR_IA = f'Groq respondió algo ilegible: {e}'
+                return None
+        try:
+            detalle = r.json().get('error', {}).get('message', '')
+        except Exception:
+            detalle = r.text[:150]
+        ULTIMO_ERROR_IA = f'Groq respondió {r.status_code} ({modelo}): {detalle}'
+        logger.warning(ULTIMO_ERROR_IA)
+        if r.status_code in (401, 403):
+            break          # la clave no sirve; otro modelo no ayuda
+    return None
 
 
 # ---------------------------------------------------------------- partes
+import re
+from difflib import get_close_matches
+
+
+def _kw_lista(texto):
+    return [_norm(w).strip() for w in (texto or '').split(',') if _norm(w).strip()]
+
+
 def _por_reglas(texto):
-    """Devuelve {codigo: motivo} usando paquetes y palabras clave del árbol."""
-    t = _norm(texto)
+    """Diccionario de nombres: devuelve {codigo: motivo}. No necesita IA.
+
+    - Las frases largas se buscan primero y "consumen" lo que entendieron
+      (así "motor de arranque" no activa todo el Motor, ni "aceite de barras" el aceite del motor).
+    - Tolera plurales, y errores de tipeo en palabras de 5 letras o más (ej. "estator" / "estatot").
+    - Una zona nombrada completa ("sistema eléctrico") marca todas sus partes.
+    """
+    t = ' ' + _norm(texto) + ' '
     res = {}
     if not t.strip():
         return res
-    existentes = {p.codigo: p for p in ParteMoto.objects.select_related('padre')}
+    partes = list(ParteMoto.objects.select_related('padre'))
+    hijos_de = {}
+    for p in partes:
+        if p.padre_id:
+            hijos_de.setdefault(p.padre_id, []).append(p)
+
+    existentes = {p.codigo for p in partes}
+    t0 = t
+
+    # palabra clave -> [partes]  (una misma palabra puede ser de varias, ej. "llanta")
+    indice = {}
+    for p in partes:
+        for kw in _kw_lista(p.palabras_clave):
+            indice.setdefault(kw, []).append(p)
+
+    def activar(p, motivo):
+        if p.padre_id is None:
+            for h in hijos_de.get(p.id, []):
+                res.setdefault(h.codigo, f'Zona completa: {p.nombre}')
+        else:
+            res.setdefault(p.codigo, motivo)
+
+    # 1) coincidencias exactas. Se reúnen todas y se queda la más larga cuando se pisan
+    #    (así "aceite de barras" gana sobre "cambio de aceite", y "motor de arranque" sobre "motor").
+    candidatos = []
+    for kw in indice:
+        patron = r'(?<![a-z0-9])' + re.escape(kw) + r'(?:s|es)?(?![a-z0-9])'
+        for m in re.finditer(patron, t):
+            candidatos.append((m.end() - m.start(), m.start(), m.end(), kw))
+    candidatos.sort(key=lambda c: (-c[0], -c[1]))          # más largo primero; a igual largo, el más a la derecha
+    ocupado = []
+    for largo, ini, fin, kw in candidatos:
+        if any(ini < f and fin > i for i, f in ocupado):
+            continue
+        ocupado.append((ini, fin))
+        for p in indice[kw]:
+            activar(p, f'Dijo "{kw}"')
+    # paquetes (mantenimiento general, no enciende...): valen salvo que otra frase más larga los pise
     for nombre, paq in PAQUETES.items():
-        if any(_norm(f) in t for f in paq['frases']):
+        for frase in paq['frases']:
+            f = _norm(frase)
+            m = re.search(r'(?<![a-z0-9])' + re.escape(f) + r'(?![a-z0-9])', t0)
+            if not m:
+                continue
+            largo = m.end() - m.start()
+            if any(ini < m.end() and fin > m.start() and ((fin - ini) > largo or ini != m.start()) for ini, fin in ocupado):
+                continue
             for c in paq['partes']:
                 if c in existentes:
-                    res.setdefault(c, f'Paquete: {nombre.replace("_", " ")}')
-    for p in existentes.values():
-        palabras = [_norm(w).strip() for w in (p.palabras_clave or '').split(',') if w.strip()]
-        hit = next((w for w in palabras if len(w) >= 4 and w in t), None)
-        if not hit:
-            continue
-        if p.padre_id is None:
-            # Se nombró la zona completa ("sistema eléctrico"): se marcan todas sus partes
-            for h in existentes.values():
-                if h.padre_id == p.id:
-                    res.setdefault(h.codigo, f'Zona: {p.nombre}')
-        else:
-            res.setdefault(p.codigo, f'Dijo: "{hit}"')
+                    res.setdefault(c, 'Paquete: ' + nombre.replace('_', ' '))
+            break
+    for ini, fin in ocupado:
+        t = t[:ini] + ' ' * (fin - ini) + t[fin:]
+
+    # 2) errores de tipeo: palabras sueltas parecidas a una palabra clave
+    sueltas = [k for k in indice if ' ' not in k and len(k) >= 5]
+    for palabra in set(re.findall(r'[a-z0-9]{5,}', t)):
+        cerca = get_close_matches(palabra, sueltas, n=1, cutoff=0.84)
+        if cerca:
+            for p in indice[cerca[0]]:
+                activar(p, f'Entendí "{palabra}" como "{cerca[0]}"')
+    # Si dijo "delantero" o "trasero", se descarta el otro lado
+    del_ = bool(re.search(r'delanter|adelante|frontal|de enfrente', t0))
+    tras_ = bool(re.search(r'traser|atras|posterior', t0))
+    if del_ != tras_:
+        quitar = '_tras' if del_ else '_del'
+        for c in [c for c in res if c.endswith(quitar)]:
+            del res[c]
     return res
 
 
@@ -86,9 +177,12 @@ def sugerir_partes(texto, marca='', modelo=''):
     elegidas = {c: {'motivo': m, 'fuente': 'reglas'} for c, m in _por_reglas(texto).items()}
 
     usada_ia = False
+    hay_clave = bool(_clave_groq())
     if (texto or '').strip():
-        catalogo = '\n'.join(f'{c}: {p.nombre}' + (f' (zona {p.padre.nombre})' if p.padre else ' [zona completa]')
-                             for c, p in partes.items())
+        catalogo = '\n'.join(
+            f'{c}: {p.nombre}' + (f' (zona {p.padre.nombre})' if p.padre else ' [zona completa]')
+            + (f' | también le dicen: {p.palabras_clave[:160]}' if p.padre and p.palabras_clave else '')
+            for c, p in partes.items())
         prompt = (
             'Eres jefe de taller de motos. Un cliente pide esto para su moto'
             + (f' ({marca} {modelo})' if (marca or modelo) else '') + f': "{texto[:600]}".\n'
@@ -110,7 +204,7 @@ def sugerir_partes(texto, marca='', modelo=''):
         'codigo': c, 'nombre': partes[c].nombre, 'zona': partes[c].padre.codigo if partes[c].padre else c,
         'motivo': v['motivo'], 'fuente': v['fuente'],
     } for c, v in elegidas.items() if c in partes]
-    return {'partes': salida, 'usada_ia': usada_ia}
+    return {'partes': salida, 'usada_ia': usada_ia, 'aviso_ia': ULTIMO_ERROR_IA if (hay_clave and not usada_ia) else ''}
 
 
 def arbol_partes():
@@ -215,8 +309,63 @@ def alternativas(producto_id, marca='', modelo='', anio=None, limite=8):
     return res
 
 
+def _compat_por_reglas(producto):
+    """Sin IA: motos compatibles según (1) productos con el mismo código de fabricante, (2) modelos de moto
+    que aparecen escritos en el nombre/descripción del producto (contra las motos de clientes y las
+    compatibilidades ya registradas), (3) motos de las órdenes que usaron este producto."""
+    from inventario.models import CompatibilidadProducto, Producto
+    from clientes.models import Moto
+    salida, vistos = [], set()
+
+    def agregar(marca, modelo, desde=None, hasta=None, motivo=''):
+        k = (str(marca).upper(), str(modelo).upper())
+        if not k[0] or k in vistos or len(salida) >= 12:
+            return
+        vistos.add(k)
+        salida.append({'marca': k[0], 'modelo': k[1], 'anio_desde': desde, 'anio_hasta': hasta, 'motivo': motivo})
+
+    cod = (producto.codigo_fabricante or '').strip()
+    if cod:
+        for c in CompatibilidadProducto.objects.filter(producto__codigo_fabricante__iexact=cod).exclude(producto=producto)[:30]:
+            agregar(c.marca_moto, c.modelo_moto, c.anio_desde, c.anio_hasta, f'Otro producto con el mismo código de fabricante ({cod})')
+
+    texto = ' ' + _norm(' '.join([producto.nombre or '', producto.descripcion or '', producto.codigo_unico or ''])) + ' '
+    conocidos = {}
+    for c in CompatibilidadProducto.objects.values_list('marca_moto', 'modelo_moto').distinct()[:3000]:
+        conocidos[(c[0], c[1])] = None
+    for m in Moto.objects.select_related('marca').values_list('marca__nombre', 'modelo').distinct()[:3000]:
+        conocidos[(m[0], m[1])] = None
+    for marca, modelo in conocidos:
+        mod = _norm(modelo).strip()
+        if len(mod) < 3:
+            continue
+        if re.search(r'(?<![a-z0-9])' + re.escape(mod) + r'(?![a-z0-9])', texto):
+            agregar(marca, modelo, motivo=f'El nombre del producto menciona "{modelo}"')
+    try:
+        from taller.models import OrdenTrabajo
+        for o in OrdenTrabajo.objects.filter(repuestos_utilizados__producto=producto).select_related('moto__marca')[:20]:
+            if o.moto_id:
+                agregar(o.moto.marca.nombre, o.moto.modelo, motivo='Se usó en una orden de esta moto')
+    except Exception:
+        pass
+    return salida
+
+
 def sugerir_compatibilidad(producto):
-    """La IA propone a qué motos le queda un producto (por su nombre). NO guarda nada."""
+    """Propone a qué motos le queda un producto. NO guarda nada.
+    Primero con reglas (sin IA); si hay clave de Groq, la IA completa. Devuelve lista (puede ir vacía)."""
+    salida = _compat_por_reglas(producto)
+    ia = _compat_ia(producto)
+    if ia:
+        vistos = {(x['marca'], x['modelo']) for x in salida}
+        for x in ia:
+            if (x['marca'], x['modelo']) not in vistos:
+                x['motivo'] = 'Sugerido por la IA'
+                salida.append(x)
+    return salida
+
+
+def _compat_ia(producto):
     prompt = (
         'Eres experto en repuestos de motos del mercado de Ecuador. Del siguiente repuesto, indica a qué motos '
         'sirve SOLO si estás razonablemente seguro por el nombre/código. Si no estás seguro, devuelve lista vacía; '

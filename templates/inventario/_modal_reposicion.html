@@ -14,18 +14,14 @@
           <div class="form-text" id="rpSel"></div>
         </div>
         <div class="row g-2 mb-3">
-          <div class="col-6">
-            <label class="form-label small fw-bold mb-1" for="rpMarca">Marca</label>
-            <select class="form-select" id="rpMarca"><option value="">Sin marca / otra</option></select>
-            <input type="text" class="form-control mt-1" id="rpMarcaTexto" placeholder="Marca (si no está en la lista)" style="display:none">
+          <div class="col-7">
+            <label class="form-label small fw-bold mb-1" for="rpMarca">Marca *</label>
+            <select class="form-select" id="rpMarca"><option value="">Elige la marca</option></select>
+            <input type="text" class="form-control mt-1" id="rpMarcaTexto" placeholder="Escribe la marca" style="display:none">
           </div>
-          <div class="col-3">
-            <label class="form-label small fw-bold mb-1" for="rpStock">Queda</label>
-            <input type="number" class="form-control" id="rpStock" min="0" step="1" placeholder="0">
-          </div>
-          <div class="col-3">
-            <label class="form-label small fw-bold mb-1" for="rpCantidad">Pedir</label>
-            <input type="number" class="form-control" id="rpCantidad" min="1" step="1" value="1">
+          <div class="col-5">
+            <label class="form-label small fw-bold mb-1" for="rpStock">Stock actual *</label>
+            <input type="number" class="form-control" id="rpStock" min="0" step="1" placeholder="Cuántos quedan">
           </div>
         </div>
         <div class="mb-2">
@@ -54,7 +50,7 @@
     function cargarMarcas() {
         if (marcasCargadas) return Promise.resolve();
         return fetch('{% url "inventario:api_reposicion_marcas" %}', { credentials: 'same-origin' }).then(r => r.json()).then(j => {
-            el('rpMarca').innerHTML = '<option value="">Sin marca / otra</option>' + j.marcas.map(m => '<option value="' + m.id + '">' + esc(m.nombre) + '</option>').join('') + '<option value="otra">Otra (escribirla)</option>';
+            el('rpMarca').innerHTML = '<option value="">Elige la marca</option>' + j.marcas.map(m => '<option value="' + m.id + '">' + esc(m.nombre) + '</option>').join('') + '<option value="otra">Otra (escribirla)</option>';
             marcasCargadas = true;
         });
     }
@@ -82,7 +78,7 @@
         o = o || {};
         sel = { producto_id: null, orden: o.orden || '' };
         el('rpBuscar').value = ''; el('rpSel').textContent = ''; el('rpMsg').textContent = '';
-        el('rpStock').value = ''; el('rpCantidad').value = 1; el('rpNota').value = ''; el('rpUrgente').checked = false;
+        el('rpStock').value = ''; el('rpNota').value = ''; el('rpUrgente').checked = false;
         el('rpMarcaTexto').value = ''; el('rpMarcaTexto').style.display = 'none'; el('rpResultados').style.display = 'none';
         cargarMarcas().then(() => {
             el('rpMarca').value = '';
@@ -98,6 +94,8 @@
         const nombre = el('rpBuscar').value.trim();
         if (!nombre) { msg.className = 'small mt-2 text-danger'; msg.textContent = 'Escribe o elige el producto.'; return; }
         const marcaVal = el('rpMarca').value;
+        if (!marcaVal || (marcaVal === 'otra' && !el('rpMarcaTexto').value.trim())) { msg.className = 'small mt-2 text-danger'; msg.textContent = 'Elige o escribe la marca del producto.'; return; }
+        if (el('rpStock').value === '') { msg.className = 'small mt-2 text-danger'; msg.textContent = 'Indica el stock actual (si no queda ninguno, pon 0).'; return; }
         btn.disabled = true;
         fetch('{% url "inventario:api_reposicion_crear" %}', {
             method: 'POST', credentials: 'same-origin',
@@ -105,7 +103,7 @@
             body: JSON.stringify({
                 producto_id: sel.producto_id, nombre: nombre,
                 marca_id: (marcaVal && marcaVal !== 'otra') ? marcaVal : null, marca_texto: marcaVal === 'otra' ? el('rpMarcaTexto').value : '',
-                stock: el('rpStock').value, cantidad: el('rpCantidad').value, nota: el('rpNota').value,
+                stock: el('rpStock').value, nota: el('rpNota').value,
                 urgente: el('rpUrgente').checked, orden: sel.orden
             })
         }).then(r => r.json()).then(j => {
