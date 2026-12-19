@@ -5,32 +5,49 @@
 {% block extra_css %}
 <style>
     .orden-header {
-        background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
-        color: white;
-        padding: 2rem;
-        border-radius: var(--border-radius);
-        margin-bottom: 2rem;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-left: 6px solid #1f2937;
+        padding: 1.1rem 1.25rem;
+        border-radius: 10px;
+        margin-bottom: 1rem;
     }
-    
-    .estado-badge {
-        font-size: 1rem;
-        padding: 0.5rem 1rem;
-        border-radius: 2rem;
-        font-weight: 600;
-    }
+    .orden-header h2 { font-size: 1.5rem; font-weight: 700; color: #111827; margin: 0; }
+    .orden-header .sub { color: #6b7280; font-size: .85rem; }
+
+    /* Franja de lectura rápida: cliente, teléfono, moto y placa */
+    .lectura-rapida { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+    .lectura-rapida .dato { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:.75rem .9rem; }
+    .lectura-rapida .dato .et { font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:#6b7280; font-weight:700; }
+    .lectura-rapida .dato .val { font-size:1.1rem; font-weight:700; color:#111827; line-height:1.25; word-break:break-word; }
+    .lectura-rapida .dato .val.tel a { color:#111827; text-decoration:none; }
+    .lectura-rapida .dato .val.tel a:hover { color:#1d4ed8; }
+    .lectura-rapida .acc { display:flex; gap:.4rem; margin-top:.35rem; flex-wrap:wrap; }
+    .lectura-rapida .acc a { display:inline-flex; align-items:center; gap:.3rem; border:1px solid #d1d5db; border-radius:6px; padding:.15rem .55rem; font-size:.8rem; font-weight:600; color:#374151; text-decoration:none; background:#fff; }
+    .lectura-rapida .acc a.wa { color:#15803d; border-color:#86efac; }
+    .lectura-rapida .sin { color:#b91c1c; font-size:.95rem; font-weight:700; }
+    .placa-grande { display:inline-block; background:#111827; color:#fff; border-radius:6px; padding:.05rem .6rem; letter-spacing:.08em; }
+
+    .estado-select { appearance:none; -webkit-appearance:none; border:1px solid transparent; border-radius:8px; padding:.5rem 2rem .5rem .8rem; font-size:.95rem; font-weight:700; cursor:pointer; min-width:210px;
+        background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23374151' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+        background-repeat:no-repeat; background-position:right .6rem center; background-size:12px; }
+    .estado-select:disabled { opacity:1; cursor:not-allowed; background-image:none; padding-right:.8rem; }
+    .e-PENDIENTE { background-color:#fef3c7; color:#92400e; border-color:#fcd34d; }
+    .e-EN_PROCESO { background-color:#dbeafe; color:#1e40af; border-color:#93c5fd; }
+    .e-ESPERANDO_REPUESTOS { background-color:#ffedd5; color:#9a3412; border-color:#fdba74; }
+    .e-ESPERANDO_APROBACION { background-color:#ede9fe; color:#5b21b6; border-color:#c4b5fd; }
+    .e-COMPLETADO { background-color:#dcfce7; color:#166534; border-color:#86efac; }
+    .e-ENTREGADO { background-color:#ccfbf1; color:#115e59; border-color:#5eead4; }
+    .e-CANCELADO { background-color:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+    .prio-chip { font-size:.78rem; font-weight:700; padding:.2rem .55rem; border-radius:6px; background:#f3f4f6; color:#374151; }
+    .prio-URGENTE { background:#fee2e2; color:#991b1b; } .prio-ALTA { background:#fef3c7; color:#92400e; }
     
     .info-card {
         background: white;
-        border-radius: var(--border-radius);
-        padding: 1.5rem;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        padding: 1.25rem;
         margin-bottom: 1rem;
-        box-shadow: var(--box-shadow);
-        transition: var(--transition);
-    }
-    
-    .info-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
     }
     
     .timeline-item {
@@ -121,27 +138,60 @@
 <div class="container-fluid">
     <!-- Header de la Orden -->
     <div class="orden-header">
-        <div class="row align-items-center">
-            <div class="col-md-8">
-                <h2 class="mb-2">
-                    <i class="fas fa-clipboard-list me-2"></i>
-                    Orden de Trabajo #{{ orden.numero_orden }}
-                </h2>
-                <p class="mb-0 opacity-75">
-                    Creada el {{ orden.fecha_ingreso|date:"d/m/Y H:i" }} por {{ orden.usuario_creacion.get_full_name|default:orden.usuario_creacion.username }}
-                </p>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h2>Orden {{ orden.numero_orden }}</h2>
+                <div class="sub">Ingresó el {{ orden.fecha_ingreso|date:"d/m/Y H:i" }}{% if orden.usuario_creacion %} · {{ orden.usuario_creacion.get_full_name|default:orden.usuario_creacion.username }}{% endif %}</div>
             </div>
-            <div class="col-md-4 text-md-end">
-                <span class="estado-badge bg-{{ orden.get_color_estado|default:'secondary' }}">
-                    {{ orden.get_estado_display }}
-                </span>
-                <div class="mt-2">
-                    <span class="badge bg-{{ orden.get_color_prioridad }} text-white">
-                        <i class="fas fa-flag me-1"></i>
-                        Prioridad {{ orden.get_prioridad_display }}
-                    </span>
-                </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="prio-chip prio-{{ orden.prioridad }}">Prioridad {{ orden.get_prioridad_display }}</span>
+                {% if orden.facturado or orden.estado == 'ENTREGADO' and not user.is_staff and not user.is_superuser %}
+                <select class="estado-select e-{{ orden.estado }}" disabled title="{% if orden.facturado %}Orden ya cobrada en el POS{% else %}Solo un administrador puede cambiarla{% endif %}"><option>{{ orden.get_estado_display }}</option></select>
+                {% else %}
+                <select id="estadoRapido" class="estado-select e-{{ orden.estado }}" data-actual="{{ orden.estado }}" title="Cambiar el estado de la orden">
+                    {% for v, n in estados_choices %}
+                    {% if v != 'ENTREGADO' or user.is_staff or user.is_superuser or orden.estado == 'ENTREGADO' %}
+                    <option value="{{ v }}" {% if v == orden.estado %}selected{% endif %}>{{ n }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+                {% endif %}
             </div>
+        </div>
+    </div>
+
+    <!-- Lectura rápida -->
+    <div class="lectura-rapida">
+        <div class="dato">
+            <div class="et">Cliente</div>
+            <div class="val">{{ orden.cliente.get_nombre_completo }}</div>
+            <div class="text-muted small">{{ orden.cliente.identificacion }}</div>
+        </div>
+        <div class="dato">
+            <div class="et">Teléfono</div>
+            {% with tel=orden.cliente.telefono_contacto %}
+            {% if tel %}
+            <div class="val tel"><a href="tel:{{ tel }}">{{ tel }}</a></div>
+            <div class="acc">
+                <a href="tel:{{ tel }}"><i class="fas fa-phone"></i> Llamar</a>
+                <a class="wa" href="{{ orden.cliente.whatsapp_url }}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> WhatsApp</a>
+            </div>
+            {% for otro in orden.cliente.telefonos_lista %}{% if otro != tel %}<div class="small text-muted mt-1">Otro: {{ otro }}</div>{% endif %}{% endfor %}
+            {% else %}
+            <div class="sin">Sin teléfono registrado</div>
+            <a class="small" href="{% url 'clientes:editar_cliente' orden.cliente.pk %}">Agregar teléfono</a>
+            {% endif %}
+            {% endwith %}
+        </div>
+        <div class="dato">
+            <div class="et">Moto</div>
+            <div class="val">{{ orden.moto_marca }} {{ orden.moto_modelo }}</div>
+            <div class="text-muted small">{% if orden.moto_color %}{{ orden.moto_color }}{% endif %}{% if orden.moto_cilindraje %} · {{ orden.moto_cilindraje }}{% endif %}{% if orden.moto_año %} · {{ orden.moto_año }}{% endif %}</div>
+        </div>
+        <div class="dato">
+            <div class="et">Placa</div>
+            <div class="val">{% if orden.moto_placa %}<span class="placa-grande">{{ orden.moto_placa }}</span>{% else %}<span class="text-muted">Sin placa</span>{% endif %}</div>
+            {% if orden.kilometraje_entrada %}<div class="text-muted small mt-1">{{ orden.kilometraje_entrada }} km</div>{% endif %}
         </div>
     </div>
     
@@ -223,7 +273,7 @@
                         <p class="mb-1"><strong>Identificación:</strong> {{ orden.cliente.identificacion }}</p>
                     </div>
                     <div class="col-md-6">
-                        <p class="mb-1"><strong>Teléfono:</strong> {{ orden.cliente.telefono|default:"No registrado" }}</p>
+                        <p class="mb-1"><strong>Teléfono:</strong> {{ orden.cliente.telefono_contacto|default:"No registrado" }}</p>
                         <p class="mb-1"><strong>Email:</strong> {{ orden.cliente.email|default:"No registrado" }}</p>
                     </div>
                 </div>
@@ -622,6 +672,29 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(function () {
+    var sel = document.getElementById('estadoRapido');
+    if (!sel) return;
+    var csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    sel.addEventListener('change', function () {
+        var nuevo = sel.value, antes = sel.dataset.actual, obs = '';
+        if (['COMPLETADO', 'ENTREGADO'].indexOf(antes) >= 0 && nuevo !== antes) {
+            obs = prompt('Motivo para reabrir esta orden (queda en el historial):') || '';
+            if (!obs.trim()) { sel.value = antes; return; }
+        }
+        sel.disabled = true;
+        var fd = new FormData(); fd.append('estado', nuevo); fd.append('observaciones', obs);
+        fetch('{% url "taller:api_cambiar_estado_orden" orden.pk %}', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (j.success) { location.reload(); }
+                else { sel.disabled = false; sel.value = antes; alert(j.message || 'No se pudo cambiar el estado'); }
+            })
+            .catch(function () { sel.disabled = false; sel.value = antes; alert('Sin conexión: no se cambió el estado'); });
+    });
+})();
+</script>
 <script>
 (function () {
     var form = document.getElementById('formVisibles');

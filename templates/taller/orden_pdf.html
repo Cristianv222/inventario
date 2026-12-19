@@ -137,7 +137,7 @@
             <div class="info-box-body">
                 <div class="info-row"><span class="info-label">Nombre:</span><span class="info-val">{{ orden.cliente.get_nombre_completo }}</span></div>
                 <div class="info-row"><span class="info-label">Cédula:</span><span class="info-val">{{ orden.cliente.identificacion }}</span></div>
-                <div class="info-row"><span class="info-label">Teléfono:</span><span class="info-val">{{ orden.cliente.telefono }}</span></div>
+                <div class="info-row"><span class="info-label">Teléfono:</span><span class="info-val">{{ orden.cliente.telefono_contacto|default:"—" }}</span></div>
                 <div class="info-row"><span class="info-label">Email:</span><span class="info-val">{{ orden.cliente.email|default:"-" }}</span></div>
                 <div class="info-row"><span class="info-label">Dirección:</span><span class="info-val">{{ orden.cliente.direccion|default:"-" }}</span></div>
             </div>

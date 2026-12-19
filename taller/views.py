@@ -374,7 +374,19 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
         context['total_ordenes'] = self.get_queryset().count()
         context['pendientes'] = self.get_queryset().filter(estado='PENDIENTE').count()
         context['en_proceso'] = self.get_queryset().filter(estado='EN_PROCESO').count()
-        
+
+        # Pestañas de estado con su cantidad (sin aplicar el filtro de estado)
+        from django.db.models import Count
+        conteo = dict(OrdenTrabajo.objects.values_list('estado').annotate(n=Count('id')))
+        context['tabs_estado'] = [
+            {'valor': v, 'nombre': n, 'cantidad': conteo.get(v, 0)} for v, n in OrdenTrabajo.ESTADO_CHOICES
+        ]
+        context['total_global'] = sum(conteo.values())
+        context['estado_actual'] = self.request.GET.get('estado', '')
+        context['estados_choices'] = OrdenTrabajo.ESTADO_CHOICES
+        q = self.request.GET.copy(); q.pop('page', None)
+        context['qs'] = q.urlencode()
+        context['puede_entregar'] = self.request.user.is_staff or self.request.user.is_superuser
         return context
 
 class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
@@ -386,6 +398,7 @@ class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         orden = self.object
         
+        context['estados_choices'] = OrdenTrabajo.ESTADO_CHOICES
         context['servicios'] = orden.servicios.select_related('tipo_servicio', 'tecnico_asignado')
         context['repuestos'] = orden.repuestos_utilizados.select_related('producto')
 
@@ -825,57 +838,66 @@ def asignar_tecnicos_orden(request, pk):
     return JsonResponse({'ok': True, 'total': tecnicos.count()})
 
 
+def _error_cambio_estado(request, orden, nuevo_estado, observaciones):
+    """Reglas para cambiar el estado de una orden. Devuelve el texto del error, o None si se puede."""
+    es_admin = request.user.is_staff or request.user.is_superuser
+    if orden.facturado:
+        return 'Esta orden ya fue cobrada en el POS; su estado no se puede cambiar.'
+    puede_reabrir = request.user.is_superuser or request.user.has_perm('taller.reabrir_ordentrabajo')
+    reabre = orden.estado in ('COMPLETADO', 'ENTREGADO') and nuevo_estado != orden.estado
+    if reabre and not puede_reabrir:
+        return 'No tienes el permiso "Permitir reabrir órdenes de trabajo". Pídeselo al administrador.'
+    if reabre:
+        if not (observaciones or '').strip():
+            return 'Indica el motivo para reabrir la orden.'
+        if orden.comision_liquidada:
+            return 'La comisión de esta orden ya fue liquidada al técnico; no se puede reabrir.'
+    if nuevo_estado == 'ENTREGADO' and not es_admin:
+        return 'La orden pasa a Entregada automáticamente al cobrarla en el POS.'
+    if nuevo_estado not in dict(OrdenTrabajo.ESTADO_CHOICES):
+        return 'Estado inválido'
+    return None
+
+
+def _aplicar_cambio_estado(request, orden, nuevo_estado, observaciones):
+    estado_anterior = orden.estado
+    orden.estado = nuevo_estado
+    orden.save()
+    SeguimientoOrden.objects.create(
+        orden=orden, usuario=request.user,
+        estado_anterior=estado_anterior, estado_nuevo=nuevo_estado,
+        observaciones=observaciones
+    )
+
+
 @login_required
 @require_POST
 def cambiar_estado_orden(request, pk):
-    """Cambiar estado de una orden de trabajo"""
+    """Cambiar estado de una orden de trabajo (desde el detalle; responde con redirección)"""
     orden = get_object_or_404(OrdenTrabajo, pk=pk)
     nuevo_estado = request.POST.get('estado')
     observaciones = request.POST.get('observaciones', '')
-    es_admin = request.user.is_staff or request.user.is_superuser
-
-    # Una orden ya cobrada (facturada) no cambia de estado
-    if orden.facturado:
-        messages.error(request, 'Esta orden ya fue cobrada en el POS; su estado no se puede cambiar.')
-        return redirect('taller:orden_detail', pk=pk)
-    # Reabrir una orden Completada/Entregada exige el permiso "Permitir reabrir órdenes de trabajo"
-    # (el superadministrador lo tiene siempre).
-    puede_reabrir = request.user.is_superuser or request.user.has_perm('taller.reabrir_ordentrabajo')
-    if orden.estado in ('COMPLETADO', 'ENTREGADO') and nuevo_estado != orden.estado and not puede_reabrir:
-        messages.error(request, 'No tienes el permiso "Permitir reabrir órdenes de trabajo". Pídeselo al administrador.')
-        return redirect('taller:orden_detail', pk=pk)
-    # Reabrir (volver atrás desde Completada/Entregada): con motivo, y solo si no hay comisión ya pagada
-    if orden.estado in ('COMPLETADO', 'ENTREGADO') and nuevo_estado != orden.estado:
-        if not (observaciones or '').strip():
-            messages.error(request, 'Indica el motivo para reabrir la orden.')
-            return redirect('taller:orden_detail', pk=pk)
-        if orden.comision_liquidada:
-            messages.error(request, 'La comisión de esta orden ya fue liquidada al técnico; no se puede reabrir.')
-            return redirect('taller:orden_detail', pk=pk)
-    # "Entregado" lo pone el POS al cobrar; manualmente solo un administrador
-    if nuevo_estado == 'ENTREGADO' and not es_admin:
-        messages.error(request, 'La orden pasa a Entregada automáticamente al cobrarla en el POS.')
-        return redirect('taller:orden_detail', pk=pk)
-    
-    if nuevo_estado in dict(OrdenTrabajo.ESTADO_CHOICES):
-        estado_anterior = orden.estado
-        orden.estado = nuevo_estado
-        orden.save()
-        
-        # Crear seguimiento
-        SeguimientoOrden.objects.create(
-            orden=orden,
-            usuario=request.user,
-            estado_anterior=estado_anterior,
-            estado_nuevo=nuevo_estado,
-            observaciones=observaciones
-        )
-        
-        messages.success(request, f'Estado cambiado a {nuevo_estado}')
+    error = _error_cambio_estado(request, orden, nuevo_estado, observaciones)
+    if error:
+        messages.error(request, error)
     else:
-        messages.error(request, 'Estado inválido')
-    
+        _aplicar_cambio_estado(request, orden, nuevo_estado, observaciones)
+        messages.success(request, f'Estado cambiado a {orden.get_estado_display()}')
     return redirect('taller:orden_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def api_cambiar_estado_orden(request, pk):
+    """Cambia el estado sin salir de la pantalla (lista de órdenes). Responde JSON."""
+    orden = get_object_or_404(OrdenTrabajo, pk=pk)
+    nuevo_estado = request.POST.get('estado')
+    observaciones = request.POST.get('observaciones', '')
+    error = _error_cambio_estado(request, orden, nuevo_estado, observaciones)
+    if error:
+        return JsonResponse({'success': False, 'message': error, 'estado': orden.estado})
+    _aplicar_cambio_estado(request, orden, nuevo_estado, observaciones)
+    return JsonResponse({'success': True, 'estado': orden.estado, 'estado_display': orden.get_estado_display()})
 
 # ================== EVALUACIONES ==================
 

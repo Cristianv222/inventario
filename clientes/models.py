@@ -113,6 +113,33 @@ class Cliente(models.Model):
             parts.append(self.provincia)
         return ', '.join(parts) if parts else ''
 
+    @property
+    def telefono_contacto(self):
+        """Mejor número para llamar: celular, WhatsApp o teléfono (el primero que esté registrado)."""
+        return (self.celular or self.whatsapp or self.telefono or '').strip()
+
+    @property
+    def telefonos_lista(self):
+        """Todos los números distintos registrados (celular, WhatsApp, teléfono)."""
+        vistos, res = set(), []
+        for n in (self.celular, self.whatsapp, self.telefono):
+            n = (n or '').strip()
+            if n and n not in vistos:
+                vistos.add(n); res.append(n)
+        return res
+
+    @property
+    def whatsapp_url(self):
+        """Enlace wa.me con el número en formato internacional (Ecuador 593)."""
+        n = ''.join(ch for ch in self.telefono_contacto if ch.isdigit())
+        if not n:
+            return ''
+        if n.startswith('0'):
+            n = '593' + n[1:]
+        elif not n.startswith('593'):
+            n = '593' + n
+        return 'https://wa.me/' + n
+
     def get_whatsapp_numero(self):
         """Retorna el número de WhatsApp o celular para enviar mensajes"""
         return self.whatsapp or self.celular or self.telefono or ''
