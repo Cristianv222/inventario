@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import tablero_views
+from . import ia_views
 
 app_name = 'taller'
 
@@ -52,6 +53,10 @@ urlpatterns = [
     path('ordenes/<int:pk>/', views.OrdenTrabajoDetailView.as_view(), name='orden_detail'),
     path('ordenes/<int:pk>/editar/', views.OrdenTrabajoUpdateView.as_view(), name='orden_update'),
     path('ordenes/<int:pk>/cambiar-estado/', views.cambiar_estado_orden, name='cambiar_estado_orden'),
+    path('api/ia/partes/', ia_views.api_sugerir_partes, name='api_ia_partes'),
+    path('api/partes/', ia_views.api_arbol_partes, name='api_arbol_partes'),
+    path('api/repuestos-parte/', ia_views.api_repuestos_parte, name='api_repuestos_parte'),
+    path('api/alternativas/', ia_views.api_alternativas, name='api_alternativas'),
     path('ordenes/<int:pk>/api-estado/', views.api_cambiar_estado_orden, name='api_cambiar_estado_orden'),
     path('ordenes/<int:pk>/tecnicos-visibles/', views.asignar_tecnicos_orden, name='asignar_tecnicos_orden'),
     path('ordenes/<int:pk>/exportar-pos/', views.exportar_orden_a_pos, name='exportar_orden_a_pos'),

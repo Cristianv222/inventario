@@ -78,6 +78,22 @@
     .ot-toast { position:fixed; right:1rem; bottom:1rem; z-index:2000; background:#111827; color:#fff; padding:.6rem .9rem; border-radius:8px; font-size:.88rem; display:none; max-width:360px; }
     .ot-toast.err { background:#b91c1c; }
 
+    /* Tablero (kanban) */
+    .kb { display:flex; gap:.75rem; overflow-x:auto; padding-bottom:.75rem; align-items:flex-start; }
+    .kb-col { flex:0 0 285px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:10px; }
+    .kb-col-head { display:flex; justify-content:space-between; align-items:center; padding:.55rem .75rem; font-weight:700; font-size:.85rem; border-radius:10px 10px 0 0; border-bottom:1px solid #e5e7eb; }
+    .kb-n { background:rgba(255,255,255,.7); border-radius:6px; padding:0 .45rem; font-size:.78rem; }
+    .kb-lista { padding:.5rem; min-height:90px; display:flex; flex-direction:column; gap:.5rem; }
+    .kb-card { background:#fff; border:1px solid #e5e7eb; border-radius:8px; padding:.6rem .7rem; cursor:grab; }
+    .kb-card:hover { border-color:#9ca3af; }
+    .kb-card.urgente { border-left:5px solid #dc2626; } .kb-card.alta { border-left:5px solid #f59e0b; }
+    .kb-card[data-bloqueada] { cursor:not-allowed; opacity:.75; }
+    .kb-moto { font-weight:700; color:#111827; line-height:1.2; margin:.15rem 0; }
+    .kb-dias { font-size:.72rem; font-weight:700; padding:.05rem .4rem; border-radius:5px; background:#f3f4f6; color:#4b5563; }
+    .kb-dias.ambar { background:#fef3c7; color:#92400e; } .kb-dias.rojo { background:#fee2e2; color:#991b1b; }
+    .kb-vacio { text-align:center; color:#9ca3af; font-size:.8rem; padding:.8rem 0; }
+    .kb-ghost { opacity:.4; }
+
     @media (max-width: 991px) {
         .ot-tabla thead { display:none; }
         .ot-tabla table, .ot-tabla tbody, .ot-tabla tr, .ot-tabla td { display:block; width:100%; }
@@ -97,22 +113,27 @@
             <p>{{ total_ordenes }} orden{{ total_ordenes|pluralize:"es" }} con los filtros actuales</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
+            <div class="btn-group" role="group" aria-label="Vista">
+                <a href="?{{ qs }}" class="btn {% if vista != 'tablero' %}btn-dark{% else %}btn-outline-secondary{% endif %}"><i class="fas fa-list me-1"></i>Lista</a>
+                <a href="?vista=tablero{% if qs %}&{{ qs }}{% endif %}" class="btn {% if vista == 'tablero' %}btn-dark{% else %}btn-outline-secondary{% endif %}"><i class="fas fa-table-columns me-1"></i>Tablero</a>
+            </div>
             <a href="{% url 'taller:tablero_ordenes' %}" class="btn btn-outline-secondary"><i class="fas fa-grip-vertical me-1"></i>Ordenar pendientes</a>
             <a href="{% url 'taller:orden_create' %}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Nueva orden</a>
         </div>
     </div>
 
     <!-- Pestañas de estado -->
-    <div class="ot-tabs">
+    {% if vista != 'tablero' %}<div class="ot-tabs">
         <a href="?" class="ot-tab {% if not estado_actual %}activa{% endif %}">Todas <span class="n">{{ total_global }}</span></a>
         {% for t in tabs_estado %}
         <a href="?estado={{ t.valor }}" class="ot-tab {% if estado_actual == t.valor %}activa{% endif %}">{{ t.nombre }} <span class="n">{{ t.cantidad }}</span></a>
         {% endfor %}
-    </div>
+    </div>{% endif %}
 
     <!-- Filtros -->
     <div class="ot-filtros">
         <form method="get" class="row g-2 align-items-end">
+            {% if vista == 'tablero' %}<input type="hidden" name="vista" value="tablero">{% endif %}
             <div class="col-lg-4 col-md-6">
                 <label class="form-label">Buscar</label>
                 {{ form_busqueda.busqueda }}
@@ -140,6 +161,44 @@
         </form>
     </div>
 
+    {% if vista == 'tablero' %}
+    <!-- Tablero: arrastra una tarjeta a otra columna para cambiar su estado -->
+    <div class="kb">
+        {% for col in columnas %}
+        <div class="kb-col">
+            <div class="kb-col-head e-{{ col.valor }}"><span>{{ col.nombre }}</span><span class="kb-n" data-cuenta>{{ col.total }}</span></div>
+            <div class="kb-lista" data-estado="{{ col.valor }}">
+                {% for orden in col.ordenes %}
+                <div class="kb-card {% if orden.prioridad == 'URGENTE' %}urgente{% elif orden.prioridad == 'ALTA' %}alta{% endif %}" data-id="{{ orden.pk }}" data-url="{% url 'taller:orden_detail' orden.pk %}" {% if orden.facturado %}data-bloqueada="1"{% endif %}>
+                    <div class="d-flex justify-content-between align-items-start">
+                        <span class="ot-num">{{ orden.numero_orden }}</span>
+                        <span class="kb-dias {% if orden.dias_abierta >= 5 %}rojo{% elif orden.dias_abierta >= 2 %}ambar{% endif %}">{% if orden.dias_abierta == 0 %}Hoy{% else %}{{ orden.dias_abierta }} d{% endif %}</span>
+                    </div>
+                    <div class="kb-moto">{{ orden.moto_marca }} {{ orden.moto_modelo }}</div>
+                    {% if orden.moto_placa %}<span class="ot-placa">{{ orden.moto_placa }}</span>{% endif %}
+                    <div class="ot-cliente mt-1" style="font-size:.92rem">{{ orden.cliente.get_nombre_completo }}</div>
+                    {% with tel=orden.cliente.telefono_contacto %}
+                    {% if tel %}
+                    <div class="ot-tel" onclick="event.stopPropagation()">
+                        <a class="num" href="tel:{{ tel }}">{{ tel }}</a>
+                        <a class="btn-ic wa" href="{{ orden.cliente.whatsapp_url }}" target="_blank" rel="noopener" title="WhatsApp"><i class="fab fa-whatsapp"></i></a>
+                    </div>
+                    {% else %}<div class="ot-sin-tel">Sin teléfono</div>{% endif %}
+                    {% endwith %}
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        <span class="ot-tec">{{ orden.tecnico_principal.get_nombre_completo|default:"Sin asignar" }}</span>
+                        <span class="fw-bold">${{ orden.total_con_iva|floatformat:2 }}</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="kb-vacio">Sin órdenes</div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="small text-muted mt-2">Las órdenes entregadas, canceladas y ya cobradas se ven en la vista Lista. Una orden cobrada en el POS no se puede mover.</div>
+    {% else %}
     <!-- Lista -->
     <div class="ot-tabla">
         <table class="table mb-0">
@@ -227,7 +286,9 @@
         </table>
     </div>
 
-    {% if is_paginated %}
+    {% endif %}
+
+    {% if is_paginated and vista != 'tablero' %}
     <nav class="mt-3" aria-label="Páginas">
         <ul class="pagination justify-content-center mb-1">
             {% if page_obj.has_previous %}
@@ -254,6 +315,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
 (function () {
     const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
@@ -267,6 +329,41 @@
         sel.className = sel.className.replace(/\be-[A-Z_]+/g, '').trim() + ' e-' + estado;
     }
 
+
+    // Tablero: arrastrar tarjetas entre columnas cambia el estado
+    const listas = document.querySelectorAll('.kb-lista');
+    if (listas.length && window.Sortable) {
+        const recontar = () => document.querySelectorAll('.kb-col').forEach(c => {
+            const n = c.querySelectorAll('.kb-card').length;
+            c.querySelector('[data-cuenta]').textContent = n;
+            const lista = c.querySelector('.kb-lista'), vacio = lista.querySelector('.kb-vacio');
+            if (n && vacio) vacio.remove();
+            if (!n && !vacio) lista.insertAdjacentHTML('beforeend', '<div class="kb-vacio">Sin órdenes</div>');
+        });
+        listas.forEach(l => new Sortable(l, {
+            group: 'ordenes', animation: 150, ghostClass: 'kb-ghost', filter: '.kb-vacio, [data-bloqueada]', preventOnFilter: false,
+            draggable: '.kb-card',
+            onEnd: function (ev) {
+                const card = ev.item, destino = ev.to.dataset.estado, origen = ev.from.dataset.estado;
+                if (destino === origen) return;
+                let obs = '';
+                if (['COMPLETADO', 'ENTREGADO'].includes(origen)) {
+                    obs = prompt('Motivo para reabrir esta orden (queda en el historial):') || '';
+                    if (!obs.trim()) { ev.from.insertBefore(card, ev.from.children[ev.oldIndex] || null); recontar(); return; }
+                }
+                const fd = new FormData(); fd.append('estado', destino); fd.append('observaciones', obs);
+                fetch('/taller/ordenes/' + card.dataset.id + '/api-estado/', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } })
+                    .then(r => r.json()).then(j => {
+                        if (j.success) { aviso('Orden pasada a ' + j.estado_display); }
+                        else { ev.from.insertBefore(card, ev.from.children[ev.oldIndex] || null); aviso(j.message || 'No se pudo mover', true); }
+                        recontar();
+                    }).catch(() => { ev.from.insertBefore(card, ev.from.children[ev.oldIndex] || null); recontar(); aviso('Sin conexión: no se movió la orden', true); });
+            }
+        }));
+        document.querySelectorAll('.kb-card').forEach(c => c.addEventListener('click', e => {
+            if (e.target.closest('a')) return; window.location = c.dataset.url;
+        }));
+    }
     // Clic en la fila abre la orden (menos en teléfono, estado y menú)
     document.querySelectorAll('.ot-fila').forEach(f => f.addEventListener('click', () => { window.location = f.dataset.url; }));
 

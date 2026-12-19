@@ -311,6 +311,17 @@
                 </div>
             </div>
             
+            {% if orden.partes_moto.all %}
+            <div class="info-card">
+                <h5 class="mb-3"><i class="fas fa-screwdriver-wrench text-danger me-2"></i>Partes de la moto a trabajar</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for parte in orden.partes_moto.all %}
+                    <span class="badge rounded-pill" style="background:#fee2e2;color:#991b1b;font-size:.85rem;padding:.4rem .7rem">{{ parte.padre.nombre }}: {{ parte.nombre }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
             <!-- Servicios -->
             <div class="info-card">
                 <h5 class="mb-3">

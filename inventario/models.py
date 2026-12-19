@@ -70,6 +70,9 @@ class Producto(models.Model):
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     ubicacion_almacen = models.CharField(max_length=100, blank=True, null=True, verbose_name=_('UbicaciÃ³n en AlmacÃ©n'))
+    # Código del fabricante / OEM: sirve para detectar piezas equivalentes entre marcas y modelos
+    codigo_fabricante = models.CharField(max_length=80, blank=True, default='', db_index=True,
+                                         verbose_name=_('Código del fabricante (OEM)'))
     
     # ImÃ¡genes
     imagen = models.ImageField(upload_to='productos/', blank=True, null=True, verbose_name=_('Imagen Principal'))
@@ -133,6 +136,64 @@ class Producto(models.Model):
         except Exception as e:
             print(f"Error al generar cÃ³digo de barras: {e}")
             return False
+
+class CompatibilidadProducto(models.Model):
+    """A qué motos le queda un repuesto. Una fila = una marca/modelo (y rango de años opcional)."""
+    ORIGEN_CHOICES = [('MANUAL', 'Manual'), ('IA', 'Sugerido por IA'), ('ORDEN', 'Confirmado en una orden')]
+
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='compatibilidades')
+    marca_moto = models.CharField(max_length=60)
+    modelo_moto = models.CharField(max_length=80, blank=True, default='',
+                                   help_text='Vacío = todos los modelos de la marca')
+    anio_desde = models.PositiveSmallIntegerField(null=True, blank=True)
+    anio_hasta = models.PositiveSmallIntegerField(null=True, blank=True)
+    nota = models.CharField(max_length=200, blank=True, default='')
+    confirmado = models.BooleanField(default=False, help_text='Una persona verificó que sí le queda')
+    origen = models.CharField(max_length=10, choices=ORIGEN_CHOICES, default='MANUAL')
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Compatibilidad de producto'
+        verbose_name_plural = 'Compatibilidades de productos'
+        ordering = ['marca_moto', 'modelo_moto']
+        indexes = [models.Index(fields=['marca_moto', 'modelo_moto'], name='inventario__marca_m_idx')]
+
+    def __str__(self):
+        return f"{self.producto_id}: {self.marca_moto} {self.modelo_moto}".strip()
+
+
+class SolicitudReposicion(models.Model):
+    """Producto que hay que pedir al proveedor (lo avisa recepción: "ya solo queda 1")."""
+    ESTADO_CHOICES = [('PENDIENTE', 'Pendiente'), ('PEDIDO', 'Pedido al proveedor'),
+                      ('RECIBIDO', 'Recibido'), ('CANCELADO', 'Cancelado')]
+
+    producto = models.ForeignKey(Producto, null=True, blank=True, on_delete=models.SET_NULL, related_name='solicitudes_reposicion')
+    nombre_producto = models.CharField(max_length=200)
+    marca = models.ForeignKey(Marca, null=True, blank=True, on_delete=models.SET_NULL, related_name='solicitudes_reposicion')
+    marca_texto = models.CharField(max_length=80, blank=True, default='', help_text='Si la marca no está en el sistema')
+    stock_reportado = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    nota = models.CharField(max_length=250, blank=True, default='')
+    urgente = models.BooleanField(default=False)
+    estado = models.CharField(max_length=10, choices=ESTADO_CHOICES, default='PENDIENTE', db_index=True)
+    orden_numero = models.CharField(max_length=30, blank=True, default='', help_text='Orden de trabajo que lo originó')
+    solicitado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    fecha_solicitud = models.DateTimeField(auto_now_add=True)
+    fecha_pedido = models.DateTimeField(null=True, blank=True)
+    fecha_recibido = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Solicitud de reposición'
+        verbose_name_plural = 'Solicitudes de reposición'
+        ordering = ['-urgente', '-fecha_solicitud']
+
+    def __str__(self):
+        return f"{self.nombre_producto} x{self.cantidad} ({self.estado})"
+
+    @property
+    def nombre_marca(self):
+        return (self.marca.nombre if self.marca_id else self.marca_texto) or 'Sin marca'
+
 
 class InventarioAjuste(models.Model):
     """Ajustes manuales al inventario"""

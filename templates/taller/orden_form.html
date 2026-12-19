@@ -1028,6 +1028,8 @@
                         </div>
                     </div>
 
+                    {% include 'taller/_moto_partes.html' %}
+
                     <div class="form-group">
                         <label class="form-label">Prioridad</label>
                         <div class="priority-chips">
@@ -1170,6 +1172,11 @@
                             <i class="fas fa-boxes" style="color: var(--primary);"></i>
                             Repuestos en la Orden
                             <span class="badge" id="repuestosCountBadge">0 repuestos</span>
+                        </div>
+                        <div class="px-3 pt-3 text-end">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="abrirReposicion({orden: '{% if object %}{{ object.numero_orden|escapejs }}{% endif %}'})">
+                                <i class="fas fa-cart-plus me-1"></i>Pedir un producto que no hay
+                            </button>
                         </div>
                         <div id="stockAviso" class="alert alert-danger py-2 mx-3 mt-3 mb-0" style="display:none"></div>
                         <div class="items-list" id="repuestosList">
@@ -1438,6 +1445,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventario/_modal_reposicion.html' %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
 
 <script>

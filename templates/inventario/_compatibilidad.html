@@ -1,0 +1,95 @@
+{# Tarjeta: a qué motos le queda este repuesto + código del fabricante. Necesita `producto`. #}
+<style>
+    .cp-card .cp-badge { font-size:.72rem; font-weight:700; padding:.1rem .45rem; border-radius:5px; }
+    .cp-card .ok { background:#dcfce7; color:#166534; } .cp-card .pend { background:#fef3c7; color:#92400e; }
+    .cp-card table td { vertical-align:middle; }
+</style>
+<div class="card shadow-sm mt-4 cp-card" id="cpCard" data-producto="{{ producto.id }}">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="mb-0">Compatibilidad con motos</h5>
+        <button type="button" class="btn btn-sm btn-dark" id="cpBtnIA">Sugerir con IA</button>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">Sirve para que, al armar una orden de trabajo, el sistema sepa a qué moto le queda este repuesto y encuentre equivalentes cuando no haya stock. Lo marcado como "Confirmado" se considera seguro.</p>
+
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-bold mb-1">Código del fabricante (OEM)</label>
+                <div class="input-group input-group-sm">
+                    <input type="text" class="form-control" id="cpCodFab" value="{{ producto.codigo_fabricante }}" placeholder="Ej: 45105-KWB-601">
+                    <button class="btn btn-outline-secondary" type="button" id="cpGuardarCod">Guardar</button>
+                </div>
+                <div class="form-text">Piezas de distinta marca con el mismo código son equivalentes.</div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-2">
+                <thead><tr><th>Marca</th><th>Modelo</th><th>Años</th><th>Estado</th><th></th></tr></thead>
+                <tbody id="cpLista"><tr><td colspan="5" class="text-muted">Cargando...</td></tr></tbody>
+            </table>
+        </div>
+
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3 col-6"><label class="form-label small mb-1">Marca de la moto</label><input class="form-control form-control-sm" id="cpMarca" placeholder="HONDA"></div>
+            <div class="col-md-3 col-6"><label class="form-label small mb-1">Modelo (vacío = todos)</label><input class="form-control form-control-sm" id="cpModelo" placeholder="CB190R"></div>
+            <div class="col-md-2 col-6"><label class="form-label small mb-1">Año desde</label><input class="form-control form-control-sm" id="cpDesde" type="number" min="1960" max="2100"></div>
+            <div class="col-md-2 col-6"><label class="form-label small mb-1">Año hasta</label><input class="form-control form-control-sm" id="cpHasta" type="number" min="1960" max="2100"></div>
+            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="button" id="cpAgregar">Agregar</button></div>
+        </div>
+        <div id="cpSugerencias" class="mt-3"></div>
+        <div id="cpMsg" class="small mt-2"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const card = document.getElementById('cpCard'); if (!card) return;
+    const pid = card.dataset.producto, csrf = '{{ csrf_token }}';
+    const base = '/inventario/api/producto/' + pid + '/';
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const msg = (t, err) => { const m = document.getElementById('cpMsg'); m.textContent = t; m.className = 'small mt-2 ' + (err ? 'text-danger' : 'text-success'); };
+    const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(body || {}) }).then(r => r.json());
+
+    function anios(c) { return c.anio_desde || c.anio_hasta ? (c.anio_desde || '...') + ' a ' + (c.anio_hasta || 'hoy') : 'Todos'; }
+    function cargar() {
+        fetch(base + 'compat/', { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+            const tb = document.getElementById('cpLista');
+            tb.innerHTML = j.compat.length ? j.compat.map(c =>
+                '<tr><td>' + esc(c.marca) + '</td><td>' + (esc(c.modelo) || '<span class="text-muted">Todos</span>') + '</td><td>' + anios(c) + '</td>' +
+                '<td><span class="cp-badge ' + (c.confirmado ? 'ok' : 'pend') + '">' + (c.confirmado ? 'Confirmado' : 'Por confirmar') + '</span>' + (c.origen === 'IA' ? ' <span class="small text-muted">IA</span>' : '') + '</td>' +
+                '<td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-conf="' + c.id + '">' + (c.confirmado ? 'Quitar confirmación' : 'Confirmar') + '</button> ' +
+                '<button class="btn btn-sm btn-outline-danger" data-del="' + c.id + '">Quitar</button></td></tr>').join('')
+                : '<tr><td colspan="5" class="text-muted">Todavía no hay motos registradas para este repuesto.</td></tr>';
+            tb.querySelectorAll('[data-conf]').forEach(b => b.addEventListener('click', () => post('/inventario/api/compat/' + b.dataset.conf + '/confirmar/').then(cargar)));
+            tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { if (confirm('¿Quitar esta moto de la lista?')) post('/inventario/api/compat/' + b.dataset.del + '/eliminar/').then(cargar); }));
+        });
+    }
+    document.getElementById('cpAgregar').addEventListener('click', () => {
+        post(base + 'compat/agregar/', { marca: cpMarca.value, modelo: cpModelo.value, anio_desde: cpDesde.value, anio_hasta: cpHasta.value, confirmado: true }).then(j => {
+            if (!j.success) { msg(j.message, true); return; }
+            msg(j.creada ? 'Moto agregada.' : 'Esa moto ya estaba en la lista.');
+            cpMarca.value = cpModelo.value = cpDesde.value = cpHasta.value = ''; cargar();
+        });
+    });
+    document.getElementById('cpGuardarCod').addEventListener('click', () => post(base + 'codigo-fabricante/', { codigo: cpCodFab.value }).then(j => { cpCodFab.value = j.codigo_fabricante; msg('Código guardado.'); }));
+    document.getElementById('cpBtnIA').addEventListener('click', function () {
+        const b = this; b.disabled = true; msg('Consultando a la IA...');
+        post(base + 'compat/sugerir-ia/').then(j => {
+            b.disabled = false;
+            const cont = document.getElementById('cpSugerencias');
+            if (!j.success) { msg(j.message, true); return; }
+            if (!j.sugerencias.length) { msg('La IA no está segura de a qué motos sirve. Agrégalas a mano.', true); cont.innerHTML = ''; return; }
+            msg('Revisa cada sugerencia antes de aceptarla: la IA puede equivocarse.');
+            cont.innerHTML = '<div class="fw-bold small mb-1">Sugerencias de la IA (por confirmar)</div>' + j.sugerencias.map((s, i) =>
+                '<div class="d-flex align-items-center gap-2 border rounded p-2 mb-1"><div class="flex-fill">' + esc(s.marca) + ' ' + esc(s.modelo) + ' <span class="text-muted small">' + (s.anio_desde || s.anio_hasta ? (s.anio_desde || '...') + ' a ' + (s.anio_hasta || 'hoy') : '') + '</span></div>' +
+                '<button class="btn btn-sm btn-outline-primary" data-acep="' + i + '">Aceptar</button></div>').join('');
+            cont.querySelectorAll('[data-acep]').forEach(btn => btn.addEventListener('click', () => {
+                const s = j.sugerencias[btn.dataset.acep];
+                post(base + 'compat/agregar/', { marca: s.marca, modelo: s.modelo, anio_desde: s.anio_desde, anio_hasta: s.anio_hasta, confirmado: false, origen: 'IA' }).then(() => { btn.closest('div.border').remove(); cargar(); });
+            }));
+        });
+    });
+    cargar();
+})();
+</script>

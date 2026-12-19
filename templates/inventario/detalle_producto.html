@@ -25,6 +25,11 @@
             <a href="{% url 'inventario:editar_producto' producto.id %}" class="btn btn-primary">
                 <i class="fas fa-edit me-1"></i> Editar Producto
             </a>
+            <button type="button" class="btn btn-primary" id="btnPedirProducto"
+                data-id="{{ producto.id }}" data-nombre="{{ producto.nombre|escapejs }}" data-codigo="{{ producto.codigo_unico|escapejs }}"
+                data-marca="{{ producto.marca.nombre|escapejs }}" data-marca-id="{{ producto.marca_id }}" data-stock="{{ producto.stock_actual|floatformat:'0' }}">
+                <i class="fas fa-cart-plus me-1"></i> Pedir
+            </button>
             <a href="{% url 'inventario:crear_ajuste' %}?producto_id={{ producto.id }}" class="btn btn-warning">
                 <i class="fas fa-balance-scale me-1"></i> Ajustar Stock
             </a>
@@ -225,11 +230,19 @@
         </div>
     </div>
 </div>
+{% include 'inventario/_compatibilidad.html' %}
 </div>
 {% endblock %}
 
 {% block extra_js %}
 {% include 'inventario/_escaner.html' %}
+{% include 'inventario/_modal_reposicion.html' %}
+<script>
+document.getElementById('btnPedirProducto').addEventListener('click', function () {
+    const d = this.dataset;
+    abrirReposicion({ producto_id: Number(d.id), nombre: d.nombre, codigo: d.codigo, marca: d.marca, marca_id: d.marcaId, stock: d.stock });
+});
+</script>
 <!-- Modal Imprimir Etiqueta (misma función que el botón del listado) -->
 <div class="modal fade" id="modalImprimirEtiquetas" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">

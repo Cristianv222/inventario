@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}Pedidos a proveedores - VPMOTOS{% endblock %}
+{% block breadcrumb_page %}
+<li class="breadcrumb-item"><a href="{% url 'inventario:lista_productos' %}">Productos</a></li>
+<li class="breadcrumb-item active">Pedidos</li>
+{% endblock %}
+{% block inventory_content %}
+<style>
+    .rp-grupo { background:#fff; border:1px solid #e5e7eb; border-radius:10px; margin-bottom:1rem; overflow:hidden; }
+    .rp-grupo-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.7rem 1rem; background:#f9fafb; border-bottom:1px solid #e5e7eb; }
+    .rp-grupo-head h5 { margin:0; font-weight:700; font-size:1.05rem; }
+    .rp-fila td { vertical-align:middle; }
+    .rp-est { font-size:.72rem; font-weight:700; padding:.1rem .45rem; border-radius:5px; }
+    .rp-PENDIENTE { background:#fef3c7; color:#92400e; } .rp-PEDIDO { background:#dbeafe; color:#1e40af; }
+    .rp-RECIBIDO { background:#dcfce7; color:#166534; } .rp-CANCELADO { background:#fee2e2; color:#991b1b; }
+    .rp-urg { background:#dc2626; color:#fff; font-size:.7rem; font-weight:700; padding:.05rem .4rem; border-radius:5px; }
+    .rp-tabs a { text-decoration:none; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="h4 fw-bold mb-0">Pedidos a proveedores</h2>
+        <div class="text-muted small">Lo que hay que comprar, agrupado por marca</div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="abrirReposicion({})"><i class="fas fa-plus me-1"></i>Agregar producto a pedir</button>
+</div>
+
+<div class="d-flex gap-2 flex-wrap mb-3 rp-tabs">
+    <a class="btn btn-sm {% if estado == 'abiertos' %}btn-dark{% else %}btn-outline-secondary{% endif %}" href="?estado=abiertos">Por pedir ({{ pendientes }} pendientes, {{ pedidos }} pedidos)</a>
+    {% for v, n in estados %}
+    <a class="btn btn-sm {% if estado == v %}btn-dark{% else %}btn-outline-secondary{% endif %}" href="?estado={{ v }}">{{ n }}</a>
+    {% endfor %}
+</div>
+
+{% for marca, items in grupos %}
+<div class="rp-grupo" data-marca="{{ marca }}">
+    <div class="rp-grupo-head">
+        <h5>{{ marca }} <span class="text-muted fw-normal small">({{ items|length }})</span></h5>
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-copiar>Copiar lista</button>
+            <a class="btn btn-sm btn-outline-success" data-wa target="_blank" rel="noopener"><i class="fab fa-whatsapp me-1"></i>Enviar por WhatsApp</a>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-masivo="PEDIDO">Marcar todo como pedido</button>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead><tr><th>Producto</th><th class="text-center">Queda</th><th class="text-center">Pedir</th><th>Nota</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+            {% for s in items %}
+            <tr class="rp-fila" data-id="{{ s.id }}" data-nombre="{{ s.nombre_producto }}" data-cant="{{ s.cantidad|floatformat:"-2" }}">
+                <td>
+                    <div class="fw-bold">{{ s.nombre_producto }} {% if s.urgente %}<span class="rp-urg">URGENTE</span>{% endif %}</div>
+                    <div class="text-muted small">{% if s.producto %}{{ s.producto.codigo_unico }}{% else %}Producto nuevo (no está en inventario){% endif %}{% if s.orden_numero %} · Orden {{ s.orden_numero }}{% endif %}</div>
+                </td>
+                <td class="text-center">{% if s.stock_reportado != None %}{{ s.stock_reportado|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                <td class="text-center fw-bold">{{ s.cantidad|floatformat:"-2" }}</td>
+                <td class="small">{{ s.nota }}<div class="text-muted">{{ s.solicitado_por.get_full_name|default:s.solicitado_por.usuario }} · {{ s.fecha_solicitud|date:"d/m H:i" }}</div></td>
+                <td><span class="rp-est rp-{{ s.estado }}">{{ s.get_estado_display }}</span></td>
+                <td class="text-end text-nowrap">
+                    {% if s.estado == 'PENDIENTE' %}<button class="btn btn-sm btn-outline-primary" data-estado="PEDIDO">Pedido</button>{% endif %}
+                    {% if s.estado == 'PENDIENTE' or s.estado == 'PEDIDO' %}
+                    <button class="btn btn-sm btn-success" data-estado="RECIBIDO">Recibido</button>
+                    <button class="btn btn-sm btn-outline-danger" data-estado="CANCELADO" title="Cancelar">Cancelar</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% empty %}
+<div class="text-center text-muted py-5">
+    <h5>No hay productos en esta lista</h5>
+    <p class="mb-0">Cuando recepción avise que algo se está acabando, aparecerá aquí.</p>
+</div>
+{% endfor %}
+
+{% include 'inventario/_modal_reposicion.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const csrf = '{{ csrf_token }}';
+    window.onReposicionGuardada = () => location.reload();
+    function cambiar(ids, estado) {
+        fetch('{% url "inventario:api_reposicion_estado" %}', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify({ ids: ids, estado: estado }) })
+            .then(r => r.json()).then(j => { if (j.success) location.reload(); else alert(j.message || 'No se pudo actualizar'); });
+    }
+    document.querySelectorAll('[data-estado]').forEach(b => b.addEventListener('click', () => {
+        const fila = b.closest('.rp-fila');
+        if (b.dataset.estado === 'CANCELADO' && !confirm('¿Cancelar esta solicitud?')) return;
+        cambiar([Number(fila.dataset.id)], b.dataset.estado);
+    }));
+    document.querySelectorAll('.rp-grupo').forEach(g => {
+        const filas = Array.from(g.querySelectorAll('.rp-fila'));
+        const texto = 'Hola, necesito pedir para VP Motos (' + g.dataset.marca + '):\n' + filas.map(f => '- ' + f.dataset.cant + ' x ' + f.dataset.nombre).join('\n');
+        g.querySelector('[data-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
+        g.querySelector('[data-copiar]').addEventListener('click', function () {
+            (navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject()).then(() => { this.textContent = 'Copiada'; setTimeout(() => this.textContent = 'Copiar lista', 1500); }).catch(() => prompt('Copia la lista:', texto));
+        });
+        g.querySelector('[data-masivo]').addEventListener('click', function () {
+            const ids = filas.filter(f => f.querySelector('.rp-PENDIENTE')).map(f => Number(f.dataset.id));
+            if (!ids.length) { alert('No hay pendientes en esta marca.'); return; }
+            if (confirm('¿Marcar ' + ids.length + ' producto(s) de ' + g.dataset.marca + ' como pedidos al proveedor?')) cambiar(ids, 'PEDIDO');
+        });
+    });
+})();
+</script>
+{% endblock %}

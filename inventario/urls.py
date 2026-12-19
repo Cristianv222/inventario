@@ -1,5 +1,7 @@
 from django.urls import path
 from . import views
+from . import compat_views
+from . import reposicion_views
 
 app_name = 'inventario'
 
@@ -61,6 +63,17 @@ urlpatterns = [
     # ========================================
     path('api/productos/', views.api_productos, name='api_productos'),
     path('api/buscar-producto-codigo/', views.api_buscar_producto_por_codigo, name='api_buscar_producto_por_codigo'),
+    path('api/producto/<int:producto_id>/compat/', compat_views.api_compat_listar, name='api_compat_listar'),
+    path('api/producto/<int:producto_id>/compat/agregar/', compat_views.api_compat_agregar, name='api_compat_agregar'),
+    path('api/producto/<int:producto_id>/compat/sugerir-ia/', compat_views.api_compat_sugerir_ia, name='api_compat_sugerir_ia'),
+    path('api/producto/<int:producto_id>/codigo-fabricante/', compat_views.api_compat_codigo_fabricante, name='api_compat_codigo_fab'),
+    path('api/compat/<int:compat_id>/confirmar/', compat_views.api_compat_confirmar, name='api_compat_confirmar'),
+    path('api/compat/<int:compat_id>/eliminar/', compat_views.api_compat_eliminar, name='api_compat_eliminar'),
+    path('reposicion/', reposicion_views.lista_reposicion, name='reposicion_lista'),
+    path('api/reposicion/buscar/', reposicion_views.api_reposicion_buscar, name='api_reposicion_buscar'),
+    path('api/reposicion/marcas/', reposicion_views.api_reposicion_marcas, name='api_reposicion_marcas'),
+    path('api/reposicion/crear/', reposicion_views.api_reposicion_crear, name='api_reposicion_crear'),
+    path('api/reposicion/estado/', reposicion_views.api_reposicion_estado, name='api_reposicion_estado'),
     path('api/escanear-producto/', views.api_escanear_producto, name='api_escanear_producto'),
     path('api/leer-etiqueta/', views.api_leer_etiqueta, name='api_leer_etiqueta'),
     

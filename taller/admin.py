@@ -341,3 +341,13 @@ class EvaluacionServicioAdmin(admin.ModelAdmin):
 admin.site.site_header = 'VPMOTOS - Administración del Taller'
 admin.site.site_title = 'VPMOTOS Admin'
 admin.site.index_title = 'Administración del Sistema de Taller'
+
+# --- Partes de la moto (árbol que se dibuja en la orden de trabajo) ---
+from .models import ParteMoto as _ParteMoto
+
+
+@admin.register(_ParteMoto)
+class ParteMotoAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'codigo', 'padre', 'orden')
+    list_filter = ('padre',)
+    search_fields = ('nombre', 'codigo', 'palabras_clave')

@@ -307,6 +307,12 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
     template_name = 'taller/orden_list.html'
     context_object_name = 'ordenes'
     paginate_by = 25
+
+    def _es_tablero(self):
+        return self.request.GET.get('vista') == 'tablero'
+
+    def get_paginate_by(self, queryset):
+        return None if self._es_tablero() else self.paginate_by
     
     def get_queryset(self):
         # CORRECCIÓN: Removido 'moto' de select_related
@@ -346,7 +352,7 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
                 
                 queryset = queryset.filter(filters)
             
-            if estado:
+            if estado and not self._es_tablero():
                 queryset = queryset.filter(estado=estado)
                 
             if tecnico:
@@ -384,7 +390,22 @@ class OrdenTrabajoListView(LoginRequiredMixin, ListView):
         context['total_global'] = sum(conteo.values())
         context['estado_actual'] = self.request.GET.get('estado', '')
         context['estados_choices'] = OrdenTrabajo.ESTADO_CHOICES
-        q = self.request.GET.copy(); q.pop('page', None)
+        context['vista'] = 'tablero' if self._es_tablero() else 'lista'
+        if self._es_tablero():
+            from django.db.models import F
+            base = self.get_queryset().order_by(F('posicion_manual').asc(nulls_first=True), '-fecha_ingreso')
+            from django.utils import timezone as _tz
+            ahora = _tz.now()
+            columnas = []
+            for v, n in OrdenTrabajo.ESTADO_CHOICES:
+                if v in ('ENTREGADO', 'CANCELADO'):
+                    continue
+                items = list(base.filter(estado=v)[:60])
+                for o in items:
+                    o.dias_abierta = (ahora - o.fecha_ingreso).days
+                columnas.append({'valor': v, 'nombre': n, 'ordenes': items, 'total': base.filter(estado=v).count()})
+            context['columnas'] = columnas
+        q = self.request.GET.copy(); q.pop('page', None); q.pop('vista', None)
         context['qs'] = q.urlencode()
         context['puede_entregar'] = self.request.user.is_staff or self.request.user.is_superuser
         return context
@@ -446,6 +467,15 @@ class OrdenTrabajoDetailView(LoginRequiredMixin, DetailView):
             context['evaluacion'] = None
             
         return context
+
+def _guardar_partes_moto(request, orden):
+    """Guarda las partes de la moto marcadas en la orden (ids separados por coma en 'partes_moto_ids')."""
+    from .models import ParteMoto
+    if 'partes_moto_ids' not in request.POST:
+        return                      # formulario viejo/sin el componente: no se toca lo guardado
+    ids = [int(x) for x in request.POST.get('partes_moto_ids', '').split(',') if x.strip().isdigit()]
+    orden.partes_moto.set(ParteMoto.objects.filter(pk__in=ids, padre__isnull=False))
+
 
 class OrdenTrabajoCreateView(LoginRequiredMixin, CreateView):
     model = OrdenTrabajo
@@ -534,6 +564,7 @@ class OrdenTrabajoCreateView(LoginRequiredMixin, CreateView):
                 # Punto de guardado: si algo falla en la base, se deshace TODO y no queda media orden
                 with transaction.atomic():
                     self.object = form.save()
+                    _guardar_partes_moto(self.request, self.object)
                     servicios_formset.instance = self.object
                     servicios_formset.save()
                     repuestos_formset.instance = self.object
@@ -779,6 +810,7 @@ class OrdenTrabajoUpdateView(LoginRequiredMixin, UpdateView):
             try:
                 with transaction.atomic():
                     self.object = form.save()
+                    _guardar_partes_moto(self.request, self.object)
                     servicios_formset.save()
                     repuestos_formset.save()
 

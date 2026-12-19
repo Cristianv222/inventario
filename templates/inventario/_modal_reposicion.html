@@ -1,0 +1,118 @@
+{# Modal "Pedir producto". Uso: abrirReposicion({producto_id, nombre, marca, marca_id, stock, orden}) #}
+<div class="modal fade" id="modalReposicion" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Pedir producto</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3 position-relative">
+          <label class="form-label small fw-bold mb-1" for="rpBuscar">Producto</label>
+          <input type="text" class="form-control" id="rpBuscar" autocomplete="off" placeholder="Busca por nombre o código, o escribe uno nuevo">
+          <div id="rpResultados" class="list-group position-absolute w-100 shadow-sm" style="z-index:5; max-height:220px; overflow:auto; display:none"></div>
+          <div class="form-text" id="rpSel"></div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label small fw-bold mb-1" for="rpMarca">Marca</label>
+            <select class="form-select" id="rpMarca"><option value="">Sin marca / otra</option></select>
+            <input type="text" class="form-control mt-1" id="rpMarcaTexto" placeholder="Marca (si no está en la lista)" style="display:none">
+          </div>
+          <div class="col-3">
+            <label class="form-label small fw-bold mb-1" for="rpStock">Queda</label>
+            <input type="number" class="form-control" id="rpStock" min="0" step="1" placeholder="0">
+          </div>
+          <div class="col-3">
+            <label class="form-label small fw-bold mb-1" for="rpCantidad">Pedir</label>
+            <input type="number" class="form-control" id="rpCantidad" min="1" step="1" value="1">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-bold mb-1" for="rpNota">Nota (opcional)</label>
+          <input type="text" class="form-control" id="rpNota" maxlength="250" placeholder="Ej: lo pidió un cliente, para la moto de Juan">
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="rpUrgente">
+          <label class="form-check-label" for="rpUrgente">Urgente</label>
+        </div>
+        <div id="rpMsg" class="small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="rpGuardar">Agregar a pedidos</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+    const el = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let sel = { producto_id: null, orden: '' }, marcasCargadas = false, timer;
+
+    function cargarMarcas() {
+        if (marcasCargadas) return Promise.resolve();
+        return fetch('{% url "inventario:api_reposicion_marcas" %}', { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+            el('rpMarca').innerHTML = '<option value="">Sin marca / otra</option>' + j.marcas.map(m => '<option value="' + m.id + '">' + esc(m.nombre) + '</option>').join('') + '<option value="otra">Otra (escribirla)</option>';
+            marcasCargadas = true;
+        });
+    }
+    el('rpMarca').addEventListener('change', function () { el('rpMarcaTexto').style.display = (this.value === 'otra') ? '' : 'none'; });
+
+    el('rpBuscar').addEventListener('input', function () {
+        sel.producto_id = null; el('rpSel').textContent = '';
+        clearTimeout(timer);
+        const q = this.value.trim(), box = el('rpResultados');
+        if (q.length < 2) { box.style.display = 'none'; return; }
+        timer = setTimeout(() => fetch('{% url "inventario:api_reposicion_buscar" %}?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+            box.innerHTML = j.productos.map(p => '<button type="button" class="list-group-item list-group-item-action py-1" data-p=\'' + esc(JSON.stringify(p)) + '\'><div class="fw-bold small">' + esc(p.nombre) + '</div><div class="text-muted" style="font-size:.74rem">' + esc(p.codigo) + ' · ' + esc(p.marca) + ' · stock ' + p.stock + '</div></button>').join('') || '<div class="list-group-item small text-muted">No está en el inventario: se pedirá como producto nuevo.</div>';
+            box.style.display = '';
+            box.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => elegir(JSON.parse(b.dataset.p))));
+        }), 250);
+    });
+    function elegir(p) {
+        sel.producto_id = p.id; el('rpBuscar').value = p.nombre; el('rpResultados').style.display = 'none';
+        el('rpSel').textContent = 'Del inventario: ' + p.codigo + (p.marca ? ' · ' + p.marca : '');
+        el('rpStock').value = p.stock;
+        if (p.marca_id) el('rpMarca').value = p.marca_id;
+    }
+
+    window.abrirReposicion = function (o) {
+        o = o || {};
+        sel = { producto_id: null, orden: o.orden || '' };
+        el('rpBuscar').value = ''; el('rpSel').textContent = ''; el('rpMsg').textContent = '';
+        el('rpStock').value = ''; el('rpCantidad').value = 1; el('rpNota').value = ''; el('rpUrgente').checked = false;
+        el('rpMarcaTexto').value = ''; el('rpMarcaTexto').style.display = 'none'; el('rpResultados').style.display = 'none';
+        cargarMarcas().then(() => {
+            el('rpMarca').value = '';
+            if (o.producto_id) { elegir({ id: o.producto_id, nombre: o.nombre || '', codigo: o.codigo || '', marca: o.marca || '', marca_id: o.marca_id, stock: o.stock == null ? '' : o.stock }); }
+            else if (o.nombre) { el('rpBuscar').value = o.nombre; }
+            if (o.orden) el('rpSel').textContent += (el('rpSel').textContent ? ' · ' : '') + 'Orden ' + o.orden;
+        });
+        bootstrap.Modal.getOrCreateInstance(el('modalReposicion')).show();
+    };
+
+    el('rpGuardar').addEventListener('click', function () {
+        const btn = this, msg = el('rpMsg');
+        const nombre = el('rpBuscar').value.trim();
+        if (!nombre) { msg.className = 'small mt-2 text-danger'; msg.textContent = 'Escribe o elige el producto.'; return; }
+        const marcaVal = el('rpMarca').value;
+        btn.disabled = true;
+        fetch('{% url "inventario:api_reposicion_crear" %}', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+            body: JSON.stringify({
+                producto_id: sel.producto_id, nombre: nombre,
+                marca_id: (marcaVal && marcaVal !== 'otra') ? marcaVal : null, marca_texto: marcaVal === 'otra' ? el('rpMarcaTexto').value : '',
+                stock: el('rpStock').value, cantidad: el('rpCantidad').value, nota: el('rpNota').value,
+                urgente: el('rpUrgente').checked, orden: sel.orden
+            })
+        }).then(r => r.json()).then(j => {
+            btn.disabled = false;
+            msg.className = 'small mt-2 ' + (j.success ? 'text-success' : 'text-danger'); msg.textContent = j.message || '';
+            if (j.success) setTimeout(() => { bootstrap.Modal.getOrCreateInstance(el('modalReposicion')).hide(); if (window.onReposicionGuardada) window.onReposicionGuardada(); }, 900);
+        }).catch(() => { btn.disabled = false; msg.className = 'small mt-2 text-danger'; msg.textContent = 'Sin conexión. Intenta otra vez.'; });
+    });
+})();
+</script>

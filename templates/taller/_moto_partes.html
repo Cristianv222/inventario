@@ -1,0 +1,237 @@
+{# Moto con partes tocables + ayuda de IA. Guarda los ids en #partesMotoIds (se envía con el formulario). #}
+<style>
+    .mp-wrap { border:1px solid #e5e7eb; border-radius:10px; background:#fff; padding:1rem; margin:1rem 0; }
+    .mp-title { font-weight:700; font-size:1.05rem; color:#111827; margin:0; }
+    .mp-sub { color:#6b7280; font-size:.85rem; margin-bottom:.75rem; }
+    .mp-grid { display:grid; grid-template-columns: minmax(280px, 1.1fr) minmax(260px, 1fr); gap:1rem; }
+    @media (max-width: 900px) { .mp-grid { grid-template-columns: 1fr; } }
+    .mp-svg { width:100%; height:auto; background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; }
+    .mp-svg .zona { fill:#e5e7eb; stroke:#6b7280; stroke-width:2; cursor:pointer; transition:fill .12s; }
+    .mp-svg .zona.nolleno { fill:none; }
+    .mp-svg .zona:hover { fill:#d1d5db; }
+    .mp-svg .zona.parcial { fill:#fecaca; stroke:#dc2626; }
+    .mp-svg .zona.total { fill:#ef4444; stroke:#991b1b; }
+    .mp-svg .linea { fill:none; stroke:#9ca3af; stroke-width:5; stroke-linecap:round; pointer-events:none; }
+    .mp-svg .zona-linea { fill:none; stroke:#6b7280; stroke-width:7; stroke-linecap:round; cursor:pointer; }
+    .mp-svg .zona-linea:hover { stroke:#374151; }
+    .mp-svg .zona-linea.parcial { stroke:#f87171; } .mp-svg .zona-linea.total { stroke:#dc2626; }
+    .mp-svg .etq { font-size:11px; fill:#6b7280; pointer-events:none; font-weight:600; }
+    .mp-zona-nombre { font-weight:700; color:#111827; margin-bottom:.4rem; }
+    .mp-chips { display:flex; flex-wrap:wrap; gap:.4rem; }
+    .mp-chip { border:1px solid #d1d5db; background:#fff; color:#374151; border-radius:999px; padding:.25rem .7rem; font-size:.82rem; font-weight:600; cursor:pointer; }
+    .mp-chip:hover { border-color:#9ca3af; }
+    .mp-chip.on { background:#dc2626; border-color:#dc2626; color:#fff; }
+    .mp-ia { background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:.75rem; margin-top:.75rem; }
+    .mp-ia textarea { width:100%; border:1px solid #d1d5db; border-radius:8px; padding:.5rem; font-size:.9rem; resize:vertical; }
+    .mp-sel { margin-top:.75rem; }
+    .mp-sel .t { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:#6b7280; font-weight:700; margin-bottom:.3rem; }
+    .mp-rep { margin-top:1rem; }
+    .mp-rep table { font-size:.85rem; }
+    .mp-badge { font-size:.7rem; font-weight:700; padding:.1rem .4rem; border-radius:5px; white-space:nowrap; }
+    .mp-badge.SI { background:#dcfce7; color:#166534; } .mp-badge.PROBABLE { background:#fef3c7; color:#92400e; } .mp-badge.SIN_DATO { background:#f3f4f6; color:#4b5563; }
+    .mp-sin-stock { color:#b91c1c; font-weight:700; }
+</style>
+
+<div class="mp-wrap" id="motoPartes" data-seleccion="{% if object %}{% for p in object.partes_moto.all %}{{ p.id }}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}">
+    <input type="hidden" name="partes_moto_ids" id="partesMotoIds" value="">
+    <h3 class="mp-title">¿Qué parte de la moto se va a trabajar?</h3>
+    <div class="mp-sub">Toca la moto para marcar las zonas. También puedes escribir lo que pidió el cliente y la IA marca las partes.</div>
+
+    <div class="mp-grid">
+        <div>
+            <svg class="mp-svg" viewBox="0 0 640 340" role="img" aria-label="Moto con zonas seleccionables" id="mpSvg">
+                <!-- Chasis (decorativo) -->
+                <path class="linea" d="M120 250 L215 165 L300 165 L430 165 L470 110"/>
+                <path class="linea" d="M215 165 L250 250 L330 250 L430 165"/>
+                <!-- Llantas -->
+                <g data-zona="llanta_tras"><circle class="zona nolleno" cx="120" cy="250" r="62" stroke-width="10"/><circle class="zona" cx="120" cy="250" r="10"/></g>
+                <g data-zona="llanta_del"><circle class="zona nolleno" cx="520" cy="250" r="62" stroke-width="10"/><circle class="zona" cx="520" cy="250" r="10"/></g>
+                <!-- Frenos -->
+                <g data-zona="frenos_tras"><circle class="zona" cx="120" cy="250" r="30" style="fill-opacity:.55"/></g>
+                <g data-zona="frenos_del"><circle class="zona" cx="520" cy="250" r="30" style="fill-opacity:.55"/><rect class="zona" x="528" y="215" width="14" height="26" rx="3"/></g>
+                <!-- Suspensión -->
+                <g data-zona="suspension_del"><path class="zona-linea" d="M468 112 L512 245"/></g>
+                <g data-zona="suspension_tras"><path class="zona-linea" d="M218 150 L186 238"/></g>
+                <!-- Transmisión (cadena) -->
+                <g data-zona="transmision"><path class="zona-linea" d="M132 228 L262 238" stroke-dasharray="2 6"/><circle class="zona" cx="120" cy="250" r="16" style="fill-opacity:.9"/></g>
+                <!-- Motor -->
+                <g data-zona="motor"><rect class="zona" x="250" y="195" width="110" height="75" rx="10"/><rect class="zona" x="278" y="160" width="52" height="38" rx="6"/></g>
+                <!-- Escape -->
+                <g data-zona="escape"><path class="zona-linea" d="M300 272 Q330 300 250 292 L170 292"/><rect class="zona" x="95" y="282" width="85" height="22" rx="10"/></g>
+                <!-- Tanque / combustible -->
+                <g data-zona="combustible"><path class="zona" d="M300 120 Q360 95 430 118 L425 160 L300 160 Z"/></g>
+                <!-- Asiento y carrocería -->
+                <g data-zona="carroceria"><path class="zona" d="M170 135 Q220 118 295 128 L295 152 L165 160 Z"/><path class="zona" d="M80 170 Q110 150 170 160 L165 175 L90 190 Z"/></g>
+                <!-- Eléctrico: batería y faro -->
+                <g data-zona="electrico"><rect class="zona" x="205" y="172" width="38" height="26" rx="4"/><circle class="zona" cx="548" cy="138" r="18"/><rect class="zona" x="362" y="205" width="34" height="22" rx="4"/></g>
+                <!-- Dirección y mandos -->
+                <g data-zona="direccion"><path class="zona-linea" d="M452 98 L505 88"/><circle class="zona" cx="452" cy="98" r="8"/></g>
+                <!-- Tablero -->
+                <g data-zona="tablero"><rect class="zona" x="482" y="62" width="34" height="18" rx="5"/></g>
+                <text class="etq" x="14" y="24">Toca una zona de la moto</text>
+            </svg>
+            <div class="mp-ia">
+                <label class="form-label small fw-bold mb-1" for="mpTexto">Lo que pidió el cliente</label>
+                <textarea id="mpTexto" rows="2" placeholder="Ej: revisión del sistema eléctrico, cambio de aceite, mantenimiento general, hace ruido al frenar..."></textarea>
+                <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+                    <button type="button" class="btn btn-dark btn-sm" id="mpBtnIA"><i class="fas fa-wand-magic-sparkles me-1"></i>Marcar partes con IA</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="mpBtnLimpiar">Quitar todo</button>
+                    <span class="small text-muted" id="mpIAEstado"></span>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div id="mpZonaPanel">
+                <div class="text-muted small">Toca una zona de la moto para ver sus partes.</div>
+            </div>
+            <div class="mp-sel">
+                <div class="t">Marcado para trabajar (<span id="mpCuenta">0</span>)</div>
+                <div class="mp-chips" id="mpSeleccionadas"><span class="text-muted small">Nada marcado todavía</span></div>
+            </div>
+            <div class="mt-3">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="mpBtnRepuestos"><i class="fas fa-boxes-stacked me-1"></i>Ver repuestos para lo marcado</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mp-rep" id="mpRepuestos"></div>
+</div>
+
+<script>
+(function () {
+    const root = document.getElementById('motoPartes');
+    if (!root) return;
+    const csrf = () => (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+    const idsInput = document.getElementById('partesMotoIds');
+    let zonas = [];                       // [{codigo,nombre,id,hijos:[{codigo,nombre,id}]}]
+    const porCodigo = {};                 // codigo -> {nombre, zona}
+    const sel = new Set();                // codigos de PARTES marcadas
+    let zonaAbierta = null;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const val = id => (document.getElementById(id) || {}).value || '';
+
+    function guardarIds() {
+        const ids = [];
+        zonas.forEach(z => z.hijos.forEach(h => { if (sel.has(h.codigo)) ids.push(h.id); }));
+        idsInput.value = ids.join(',');
+    }
+    function pintar() {
+        zonas.forEach(z => {
+            const n = z.hijos.filter(h => sel.has(h.codigo)).length;
+            const clase = n === 0 ? '' : (n === z.hijos.length ? 'total' : 'parcial');
+            root.querySelectorAll('[data-zona="' + z.codigo + '"] .zona, [data-zona="' + z.codigo + '"] .zona-linea').forEach(el => {
+                el.classList.remove('parcial', 'total'); if (clase) el.classList.add(clase);
+            });
+        });
+        const cont = document.getElementById('mpSeleccionadas');
+        const lista = [];
+        zonas.forEach(z => z.hijos.forEach(h => { if (sel.has(h.codigo)) lista.push([z, h]); }));
+        document.getElementById('mpCuenta').textContent = lista.length;
+        cont.innerHTML = lista.length ? lista.map(([z, h]) =>
+            '<button type="button" class="mp-chip on" data-quitar="' + h.codigo + '" title="Quitar">' + esc(h.nombre) + ' <i class="fas fa-times ms-1"></i></button>').join('')
+            : '<span class="text-muted small">Nada marcado todavía</span>';
+        cont.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => { sel.delete(b.dataset.quitar); refrescar(); }));
+        guardarIds();
+        if (zonaAbierta) abrirZona(zonaAbierta, true);
+    }
+    function refrescar() { pintar(); }
+
+    function abrirZona(codigo, silencioso) {
+        const z = zonas.find(x => x.codigo === codigo); if (!z) return;
+        zonaAbierta = codigo;
+        const todas = z.hijos.every(h => sel.has(h.codigo));
+        document.getElementById('mpZonaPanel').innerHTML =
+            '<div class="mp-zona-nombre">' + esc(z.nombre) + '</div>' +
+            '<div class="mp-chips">' + z.hijos.map(h => '<button type="button" class="mp-chip' + (sel.has(h.codigo) ? ' on' : '') + '" data-parte="' + h.codigo + '">' + esc(h.nombre) + '</button>').join('') + '</div>' +
+            '<div class="mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="mpTodaZona">' + (todas ? 'Quitar toda la zona' : 'Marcar toda la zona') + '</button></div>';
+        document.querySelectorAll('#mpZonaPanel [data-parte]').forEach(b => b.addEventListener('click', () => {
+            sel.has(b.dataset.parte) ? sel.delete(b.dataset.parte) : sel.add(b.dataset.parte); refrescar();
+        }));
+        document.getElementById('mpTodaZona').addEventListener('click', () => {
+            z.hijos.forEach(h => todas ? sel.delete(h.codigo) : sel.add(h.codigo)); refrescar();
+        });
+    }
+
+    // Clic en la moto
+    root.querySelectorAll('[data-zona]').forEach(g => g.addEventListener('click', () => abrirZona(g.dataset.zona)));
+
+    // IA
+    document.getElementById('mpBtnIA').addEventListener('click', function () {
+        const texto = document.getElementById('mpTexto').value.trim();
+        const estado = document.getElementById('mpIAEstado');
+        if (!texto) { estado.textContent = 'Escribe primero lo que pidió el cliente.'; return; }
+        const btn = this; btn.disabled = true; estado.textContent = 'Analizando...';
+        fetch('{% url "taller:api_ia_partes" %}', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+            body: JSON.stringify({ texto: texto, marca: val('id_moto_marca'), modelo: val('id_moto_modelo') })
+        }).then(r => r.json()).then(j => {
+            btn.disabled = false;
+            if (!j.success || !j.partes.length) { estado.textContent = 'No encontré partes con ese texto. Márcalas tocando la moto.'; return; }
+            j.partes.forEach(p => sel.add(p.codigo));
+            const motivos = j.partes.slice(0, 4).map(p => p.nombre + ' (' + p.motivo + ')').join('; ');
+            estado.textContent = j.partes.length + ' parte(s) marcadas' + (j.usada_ia ? ' con IA' : ' por palabras clave') + '. Revísalas. ' + motivos;
+            refrescar();
+        }).catch(() => { btn.disabled = false; estado.textContent = 'No se pudo consultar. Marca las partes tocando la moto.'; });
+    });
+    document.getElementById('mpBtnLimpiar').addEventListener('click', () => { sel.clear(); refrescar(); document.getElementById('mpRepuestos').innerHTML = ''; });
+
+    // Repuestos relacionados + alternativas
+    function fila(r, conAlt) {
+        const sinStock = Number(r.stock) <= 0;
+        const badge = r.compat === 'SI' ? '<span class="mp-badge SI">Le queda</span>' : r.compat === 'PROBABLE' ? '<span class="mp-badge PROBABLE">Probable</span>' : '<span class="mp-badge SIN_DATO">Sin dato</span>';
+        return '<tr><td>' + esc(r.nombre) + '<div class="text-muted" style="font-size:.72rem">' + esc(r.codigo) + (r.motivo ? ' · ' + esc(r.motivo) : '') + '</div></td>' +
+            '<td>' + badge + '</td>' +
+            '<td class="' + (sinStock ? 'mp-sin-stock' : '') + '">' + (sinStock ? 'Sin stock' : r.stock) + '</td>' +
+            '<td>$' + Number(r.precio).toFixed(2) + '</td>' +
+            '<td class="text-end">' + (sinStock
+                ? (conAlt ? '<button type="button" class="btn btn-sm btn-outline-dark" data-alt="' + r.id + '">Ver alternativas</button>' : '')
+                : '<button type="button" class="btn btn-sm btn-primary" data-add=\'' + esc(JSON.stringify(r)) + '\'>Agregar</button>') + '</td></tr>' +
+            (sinStock ? '<tr class="d-none" id="alt-' + r.id + '"><td colspan="5"></td></tr>' : '');
+    }
+    function enlazar(cont) {
+        cont.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => {
+            const r = JSON.parse(b.dataset.add);
+            if (typeof addProductToFormset === 'function') addProductToFormset({ id: r.id, codigo: r.codigo, nombre: r.nombre, precio: r.precio, stock: r.stock, incluye_iva: r.incluye_iva, es_editable: r.es_editable });
+            b.textContent = 'Agregado'; b.disabled = true;
+        }));
+        cont.querySelectorAll('[data-alt]').forEach(b => b.addEventListener('click', () => {
+            const id = b.dataset.alt, celda = document.querySelector('#alt-' + id + ' td'), tr = document.getElementById('alt-' + id);
+            tr.classList.remove('d-none'); celda.innerHTML = '<span class="text-muted small">Buscando equivalentes...</span>';
+            const q = new URLSearchParams({ producto: id, marca: val('id_moto_marca'), modelo: val('id_moto_modelo') });
+            fetch('{% url "taller:api_alternativas" %}?' + q, { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+                if (!j.alternativas.length) { celda.innerHTML = '<div class="small text-danger fw-bold">No hay equivalentes en stock. Se puede pedir el repuesto o avisar al cliente.</div>'; return; }
+                celda.innerHTML = '<div class="small fw-bold mb-1">Equivalentes disponibles (confirma que le queden antes de usarlos):</div><table class="table table-sm mb-0"><tbody>' + j.alternativas.map(a => fila(a, false)).join('') + '</tbody></table>';
+                enlazar(celda);
+            });
+        }));
+    }
+    document.getElementById('mpBtnRepuestos').addEventListener('click', function () {
+        const cont = document.getElementById('mpRepuestos');
+        const partes = Array.from(sel);
+        if (!partes.length) { cont.innerHTML = '<div class="small text-muted">Marca primero alguna parte.</div>'; return; }
+        cont.innerHTML = '<div class="small text-muted">Buscando en el inventario...</div>';
+        const q = o => new URLSearchParams(Object.assign({ marca: val('id_moto_marca'), modelo: val('id_moto_modelo') }, o));
+        Promise.all(partes.map(c => fetch('{% url "taller:api_repuestos_parte" %}?' + q({ parte: c }), { credentials: 'same-origin' }).then(r => r.json()).then(j => [c, j.repuestos || []])))
+            .then(res => {
+                cont.innerHTML = res.map(([c, reps]) => {
+                    const nombre = (porCodigo[c] || {}).nombre || c;
+                    return '<div class="fw-bold mt-2">' + esc(nombre) + '</div>' + (reps.length
+                        ? '<table class="table table-sm"><tbody>' + reps.map(r => fila(r, true)).join('') + '</tbody></table>'
+                        : '<div class="small text-muted">Sin repuestos en el inventario que coincidan con esta parte.</div>');
+                }).join('');
+                enlazar(cont);
+            });
+    });
+
+    // Carga del árbol y de lo ya guardado (edición)
+    fetch('{% url "taller:api_arbol_partes" %}', { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+        zonas = j.zonas || [];
+        zonas.forEach(z => z.hijos.forEach(h => { porCodigo[h.codigo] = { nombre: h.nombre, zona: z.codigo }; }));
+        const previos = (root.dataset.seleccion || '').split(',').filter(Boolean).map(Number);
+        zonas.forEach(z => z.hijos.forEach(h => { if (previos.includes(h.id)) sel.add(h.codigo); }));
+        pintar();
+    });
+})();
+</script>

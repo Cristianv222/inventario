@@ -343,6 +343,25 @@ class TipoServicio(models.Model):
 
 # ================== MODELO PRINCIPAL: ORDEN DE TRABAJO ==================
 
+class ParteMoto(models.Model):
+    """Árbol de partes de la moto (zona > parte). Las zonas se dibujan en el SVG de la orden."""
+    codigo = models.SlugField(max_length=40, unique=True)
+    nombre = models.CharField(max_length=80)
+    padre = models.ForeignKey('self', null=True, blank=True, on_delete=models.CASCADE, related_name='hijos')
+    palabras_clave = models.TextField(blank=True, default='', help_text='Cómo lo dice el cliente, separado por comas')
+    palabras_producto = models.CharField(max_length=200, blank=True, default='',
+                                         help_text='Qué buscar en el inventario para esta parte, separado por comas')
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['orden', 'nombre']
+        verbose_name = 'Parte de la moto'
+        verbose_name_plural = 'Partes de la moto'
+
+    def __str__(self):
+        return self.nombre
+
+
 class OrdenTrabajo(models.Model):
     """Órdenes de trabajo del taller"""
     ESTADO_CHOICES = [
@@ -424,6 +443,8 @@ class OrdenTrabajo(models.Model):
         help_text="Motivo por el que ingresa la moto"
     )
     diagnostico_inicial = models.TextField(blank=True, null=True)
+    partes_moto = models.ManyToManyField('taller.ParteMoto', blank=True, related_name='ordenes',
+                                         verbose_name='Partes de la moto a trabajar')
     diagnostico_final = models.TextField(blank=True, null=True)
     trabajo_realizado = models.TextField(blank=True, null=True)
     observaciones_tecnico = models.TextField(blank=True, null=True)
