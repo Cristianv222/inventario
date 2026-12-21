@@ -49,15 +49,16 @@ def _groq_json(prompt, max_tokens=600):
         ULTIMO_ERROR_IA = 'No hay clave de Groq guardada.'
         return None
     import requests
-    for modelo in ('llama-3.3-70b-versatile', 'llama-3.1-8b-instant'):
+    errores = []
+    for modelo, modo_json in (('llama-3.3-70b-versatile', True), ('llama-3.3-70b-versatile', False)):
+        cuerpo = {'model': modelo, 'temperature': 0, 'max_tokens': max_tokens,
+                  'messages': [{'role': 'user', 'content': prompt}]}
+        if modo_json:
+            cuerpo['response_format'] = {'type': 'json_object'}
         try:
-            r = requests.post(
-                'https://api.groq.com/openai/v1/chat/completions',
-                headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
-                json={'model': modelo, 'temperature': 0, 'max_tokens': max_tokens,
-                      'messages': [{'role': 'user', 'content': prompt}],
-                      'response_format': {'type': 'json_object'}},
-                timeout=25)
+            r = requests.post('https://api.groq.com/openai/v1/chat/completions',
+                              headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
+                              json=cuerpo, timeout=25)
         except Exception as e:
             ULTIMO_ERROR_IA = f'No se pudo conectar con Groq: {e}'
             logger.warning(ULTIMO_ERROR_IA)
