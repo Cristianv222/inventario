@@ -38,10 +38,36 @@ def _clave_groq():
 
 
 ULTIMO_ERROR_IA = ''
+_MODELOS_CACHE = {}
 
 
-def _groq_json(prompt, max_tokens=600):
-    """Llama a Groq pidiendo JSON. Devuelve dict o None. El motivo del fallo queda en ULTIMO_ERROR_IA."""
+def _modelos_groq(key):
+    """Modelos de chat que ESTA clave puede usar (se consulta a Groq y se guarda unos minutos)."""
+    import time
+    import requests
+    c = _MODELOS_CACHE.get(key)
+    if c and time.time() - c[0] < 600:
+        return c[1]
+    r = requests.get('https://api.groq.com/openai/v1/models', headers={'Authorization': f'Bearer {key}'}, timeout=15)
+    r.raise_for_status()
+    ids = [m['id'] for m in r.json().get('data', []) if m.get('active', True)]
+    ids = [i for i in ids if not re.search(r'whisper|tts|guard|embed|orpheus|playai|distil-whisper', i, re.I)]
+    _MODELOS_CACHE[key] = (time.time(), ids)
+    return ids
+
+
+def _ordenar_modelos(ids, web):
+    pref = (['groq/compound', 'groq/compound-mini'] if web else []) + [
+        'llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-70b-versatile', 'qwen/qwen3-32b',
+        'openai/gpt-oss-20b', 'llama-3.1-8b-instant']
+    orden = [m for m in pref if m in ids]
+    orden += [m for m in ids if m not in orden and not m.startswith('groq/compound')]
+    return orden[:4]
+
+
+def _groq_json(prompt, max_tokens=700, web=False):
+    """Llama a Groq y devuelve un dict (la respuesta debe ser JSON). Elige solo un modelo que la clave tenga.
+    web=True prefiere 'groq/compound', que busca en internet. El motivo del fallo queda en ULTIMO_ERROR_IA."""
     global ULTIMO_ERROR_IA
     ULTIMO_ERROR_IA = ''
     key = _clave_groq()
@@ -49,34 +75,42 @@ def _groq_json(prompt, max_tokens=600):
         ULTIMO_ERROR_IA = 'No hay clave de Groq guardada.'
         return None
     import requests
+    try:
+        modelos = _ordenar_modelos(_modelos_groq(key), web)
+    except Exception as e:
+        ULTIMO_ERROR_IA = f'No pude consultar los modelos de Groq con esa clave ({e}). Revisa que la clave sea válida.'
+        return None
+    if not modelos:
+        ULTIMO_ERROR_IA = 'Esa clave de Groq no tiene ningún modelo de chat disponible.'
+        return None
     errores = []
-    for modelo, modo_json in (('llama-3.3-70b-versatile', True), ('llama-3.3-70b-versatile', False)):
-        cuerpo = {'model': modelo, 'temperature': 0, 'max_tokens': max_tokens,
-                  'messages': [{'role': 'user', 'content': prompt}]}
-        if modo_json:
-            cuerpo['response_format'] = {'type': 'json_object'}
+    for modelo in modelos:
         try:
             r = requests.post('https://api.groq.com/openai/v1/chat/completions',
                               headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
-                              json=cuerpo, timeout=25)
+                              json={'model': modelo, 'temperature': 0, 'max_tokens': max_tokens,
+                                    'messages': [{'role': 'user', 'content': prompt}]},
+                              timeout=60 if modelo.startswith('groq/compound') else 30)
         except Exception as e:
             ULTIMO_ERROR_IA = f'No se pudo conectar con Groq: {e}'
-            logger.warning(ULTIMO_ERROR_IA)
             return None
         if r.status_code == 200:
             try:
-                return json.loads(r.json()['choices'][0]['message']['content'])
-            except Exception as e:
-                ULTIMO_ERROR_IA = f'Groq respondió algo ilegible: {e}'
-                return None
+                txt = r.json()['choices'][0]['message']['content'] or ''
+                m = re.search(r'\{.*\}', txt, re.S)
+                return json.loads(m.group(0) if m else txt)
+            except Exception:
+                errores.append(f'{modelo}: respuesta ilegible')
+                continue
         try:
-            detalle = r.json().get('error', {}).get('message', '')
+            det = r.json().get('error', {}).get('message', '')
         except Exception:
-            detalle = r.text[:150]
-        ULTIMO_ERROR_IA = f'Groq respondió {r.status_code} ({modelo}): {detalle}'
-        logger.warning(ULTIMO_ERROR_IA)
+            det = r.text[:120]
+        errores.append(f'{modelo} {r.status_code}: {det}')
         if r.status_code in (401, 403):
-            break          # la clave no sirve; otro modelo no ayuda
+            break
+    ULTIMO_ERROR_IA = 'Groq respondió ' + ' | '.join(errores)
+    logger.warning(ULTIMO_ERROR_IA)
     return None
 
 
@@ -373,9 +407,10 @@ def _compat_ia(producto):
         'es preferible no sugerir a sugerir algo incorrecto.\n'
         f'Nombre: {producto.nombre}\nMarca: {producto.marca.nombre if producto.marca_id else ""}\n'
         f'Código: {producto.codigo_unico} {producto.codigo_fabricante}\nDescripción: {(producto.descripcion or "")[:300]}\n'
-        'Responde SOLO JSON: {"motos":[{"marca":"HONDA","modelo":"CB190R","anio_desde":2016,"anio_hasta":null}]}'
+        'Si puedes, busca en internet (catálogos de repuestos, foros de mecánica, fichas de compatibilidad) '
+        'y usa el código de fabricante. Responde SOLO JSON: {"motos":[{"marca":"HONDA","modelo":"CB190R","anio_desde":2016,"anio_hasta":null}]}'
     )
-    d = _groq_json(prompt)
+    d = _groq_json(prompt, web=True)
     if not d or not isinstance(d.get('motos'), list):
         return None
     salida = []
