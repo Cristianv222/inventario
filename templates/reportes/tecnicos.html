@@ -94,10 +94,11 @@
             <table class="table table-sm mb-0" style="max-width:560px;">
                 <tr><td>Mano de obra de los técnicos en órdenes</td><td class="text-end fw-bold">${{ cuadre_taller.mo_tecnicos|floatformat:2 }}</td></tr>
                 <tr><td>Mano de obra sin técnico asignado{% if cuadre_taller.ordenes_sin_tecnico %} <span class="text-muted small">({{ cuadre_taller.ordenes_sin_tecnico }} órdenes sin ninguno)</span>{% endif %}</td><td class="text-end fw-bold">${{ cuadre_taller.mo_sin_tecnico|floatformat:2 }}</td></tr>
-                <tr class="table-light"><td class="fw-bold">Taller (igual que el dashboard)</td><td class="text-end fw-bold">${{ cuadre_taller.mano_obra|floatformat:2 }}</td></tr>
+                <tr><td>Servicios de técnicos cobrados directo en el punto de venta (sin orden)</td><td class="text-end fw-bold">${{ cuadre_taller.pos_tecnicos|floatformat:2 }}</td></tr>
+                <tr class="table-light"><td class="fw-bold">Taller (igual que el dashboard)</td><td class="text-end fw-bold">${{ cuadre_taller.mano_obra|add:cuadre_taller.pos_tecnicos|floatformat:2 }}</td></tr>
                 <tr><td class="text-muted">Repuestos de esas órdenes (almacén, no cuentan)</td><td class="text-end text-muted">${{ cuadre_taller.repuestos|floatformat:2 }}</td></tr>
             </table>
-            <div class="text-muted small mt-3">Las tarjetas de abajo suman <strong>${{ cuadre_taller.suma_tarjetas|floatformat:2 }}</strong>: lo de órdenes más <strong>${{ cuadre_taller.pos_tecnicos|floatformat:2 }}</strong> de servicios cobrados directo en el punto de venta (sin orden), que el dashboard cuenta como ventas.</div>
+            <div class="text-muted small mt-3">Las tarjetas de abajo suman <strong>${{ cuadre_taller.suma_tarjetas|floatformat:2 }}</strong> si todo tiene técnico asignado.</div>
         </div>
     </div>
 

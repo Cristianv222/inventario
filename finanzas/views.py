@@ -189,6 +189,12 @@ def dashboard(request):
             estado__in=['COMPLETADO', 'ENTREGADO'],
             fecha_completado__date=hoy).aggregate(
             t=_Sum('precio_mano_obra'))['t'] or D('0')
+        # + servicios de técnicos cobrados directo en el POS (así coincide con la página de técnicos)
+        from ventas.models import DetalleVenta as _DV
+        _op['taller_hoy'] += _DV.objects.filter(
+            es_servicio=True, tecnico__isnull=False, venta__estado='COMPLETADA',
+            venta__orden_trabajo__isnull=True, venta__ordentrabajo__isnull=True,
+            venta__fecha_hora__date=hoy).aggregate(t=_Sum('total'))['t'] or D('0')
     except Exception:
         _op.setdefault('ordenes_abiertas', 0)
         _op.setdefault('taller_hoy', D('0'))

@@ -118,6 +118,12 @@ def dashboard_reportes(request):
             estado__in=['COMPLETADO', 'ENTREGADO'],
             fecha_completado__date=hoy
         ).aggregate(t=Sum('precio_mano_obra'))['t'] or Decimal('0')
+    total_taller_ordenes_hoy = total_taller_hoy
+    # Taller = mano de obra de órdenes + servicios de técnicos cobrados directo en el POS (igual que la página de técnicos)
+    total_taller_hoy += DetalleVenta.objects.filter(
+        es_servicio=True, tecnico__isnull=False, venta__estado='COMPLETADA',
+        venta__orden_trabajo__isnull=True, venta__ordentrabajo__isnull=True,
+        venta__fecha_hora__date=hoy).aggregate(t=Sum('total'))['t'] or Decimal('0')
 
     total_gastos_hoy = GastoDiario.objects.filter(
         fecha=hoy, aprobado=True
@@ -127,7 +133,7 @@ def dashboard_reportes(request):
         'total_pos': total_pos_hoy,
         'total_online': total_online_hoy,
         'total_taller': total_taller_hoy,
-        'total_ingresos': total_pos_hoy + total_online_hoy + total_taller_hoy,
+        'total_ingresos': total_pos_hoy + total_online_hoy + total_taller_ordenes_hoy,
         'total_gastos': total_gastos_hoy,
         'cantidad_ventas': ventas_pos_hoy.count(),
         'efectivo': cobradas_hoy.filter(tipo_pago='EFECTIVO').aggregate(t=Sum('total'))['t'] or Decimal('0'),
