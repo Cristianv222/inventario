@@ -119,6 +119,10 @@ def dashboard_reportes(request):
             fecha_completado__date=hoy
         ).aggregate(t=Sum('precio_mano_obra'))['t'] or Decimal('0')
     total_taller_ordenes_hoy = total_taller_hoy
+    if TALLER_DISPONIBLE:   # repuestos de esas órdenes: no son taller, pero sí ingreso del negocio
+        total_taller_ordenes_hoy += OrdenTrabajo.objects.filter(
+            estado__in=['COMPLETADO', 'ENTREGADO'], fecha_completado__date=hoy
+        ).aggregate(t=Sum('precio_repuestos'))['t'] or Decimal('0')
     # Taller = mano de obra de órdenes + servicios de técnicos cobrados directo en el POS (igual que la página de técnicos)
     total_taller_hoy += DetalleVenta.objects.filter(
         es_servicio=True, tecnico__isnull=False, venta__estado='COMPLETADA',
@@ -312,12 +316,13 @@ def reporte_ventas_completo(request):
         ).order_by('-total')
 
     # ── Órdenes Taller ────────────────────────────────────────────
-    stats_taller = {'total': Decimal('0'), 'cantidad': 0}
+    stats_taller = {'total': Decimal('0'), 'repuestos': Decimal('0'), 'cantidad': 0}
     if TALLER_DISPONIBLE:
         ordenes = _ordenes_taller(fecha_inicio, fecha_fin)
-        agg = ordenes.aggregate(total=Sum('precio_mano_obra'), cantidad=Count('id'))
+        agg = ordenes.aggregate(total=Sum('precio_mano_obra'), repuestos=Sum('precio_repuestos'), cantidad=Count('id'))
         stats_taller = {
             'total': agg['total'] or Decimal('0'),
+            'repuestos': agg['repuestos'] or Decimal('0'),
             'cantidad': agg['cantidad'] or 0,
         }
 
@@ -325,7 +330,8 @@ def reporte_ventas_completo(request):
     total_general = (
         (stats_pos['total'] or Decimal('0'))
         + stats_online['total']
-        + stats_taller['total']
+        + stats_taller['total']        # mano de obra de las órdenes
+        + stats_taller['repuestos']    # repuestos de esas órdenes (siguen siendo ingreso del negocio)
     )
 
     # ── Ventas POS por día (para gráfico) ─────────────────────────

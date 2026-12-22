@@ -144,7 +144,7 @@
                 <div class="rp-stat-icon yellow"><i class="fas fa-wrench"></i></div>
                 <div class="rp-stat-val">${{ stats_taller.total|floatformat:2 }}</div>
                 <div class="rp-stat-label">Taller</div>
-                <div class="rp-stat-meta">{{ stats_taller.cantidad }} órdenes</div>
+                <div class="rp-stat-meta">{{ stats_taller.cantidad }} órdenes · repuestos ${{ stats_taller.repuestos|floatformat:2 }}</div>
             </div>
         </div>
         {% endif %}
