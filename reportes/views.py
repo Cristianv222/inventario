@@ -552,6 +552,23 @@ def reporte_tecnicos(request):
             'top_servicios': list(top_servicios_pos),
         })
 
+    # Cuadre con el dashboard: el dashboard suma el TOTAL de las órdenes (mano de obra + repuestos);
+    # los técnicos solo ven la mano de obra de sus servicios.
+    from django.db.models import Q as _Q
+    _agg = ordenes_periodo.aggregate(tot=Sum('precio_total'), mo=Sum('precio_mano_obra'), rep=Sum('precio_repuestos'))
+    _mo_asig = ServicioOrden.objects.filter(orden__in=ordenes_periodo, tecnico_asignado__isnull=False
+                                           ).aggregate(t=Sum('precio_servicio'))['t'] or Decimal('0')
+    _mo = _agg['mo'] or Decimal('0')
+    cuadre_taller = {
+        'ordenes': ordenes_periodo.count(),
+        'total': _agg['tot'] or Decimal('0'),
+        'mano_obra': _mo,
+        'repuestos': _agg['rep'] or Decimal('0'),
+        'mo_tecnicos': _mo_asig,
+        'mo_sin_tecnico': _mo - _mo_asig,
+        'ordenes_sin_tecnico': ordenes_periodo.exclude(servicios__tecnico_asignado__isnull=False).count(),
+    }
+
     # Ordenar por total facturado desc
     resumen_tecnicos.sort(key=lambda x: x['total_facturado'], reverse=True)
 
@@ -672,6 +689,7 @@ def reporte_tecnicos(request):
         'fecha_fin': fecha_fin,
         'tecnicos': tecnicos,
         'resumen_tecnicos': resumen_tecnicos,
+        'cuadre_taller': cuadre_taller,
         'detalle_tecnico': detalle_tecnico,
         'tecnico_id_sel': int(tecnico_id) if tecnico_id else None,
         'top_servicios_global': top_servicios_global,
