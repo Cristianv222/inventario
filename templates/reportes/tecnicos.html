@@ -90,13 +90,14 @@
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <div class="fw-bold mb-1">Cómo cuadra con el dashboard (taller en este periodo)</div>
-            <div class="text-muted small mb-3">El dashboard suma el total de las {{ cuadre_taller.ordenes }} órdenes completadas (mano de obra y repuestos). Esta página muestra solo la mano de obra de cada técnico.</div>
+            <div class="text-muted small mb-3">Taller cuenta solo mano de obra de las {{ cuadre_taller.ordenes }} órdenes completadas. Los repuestos son del almacén y no se suman aquí.</div>
             <table class="table table-sm mb-0" style="max-width:560px;">
-                <tr><td>Mano de obra de los técnicos (suma de las tarjetas, sin POS)</td><td class="text-end fw-bold">${{ cuadre_taller.mo_tecnicos|floatformat:2 }}</td></tr>
+                <tr><td>Mano de obra de los técnicos en órdenes</td><td class="text-end fw-bold">${{ cuadre_taller.mo_tecnicos|floatformat:2 }}</td></tr>
                 <tr><td>Mano de obra sin técnico asignado{% if cuadre_taller.ordenes_sin_tecnico %} <span class="text-muted small">({{ cuadre_taller.ordenes_sin_tecnico }} órdenes sin ninguno)</span>{% endif %}</td><td class="text-end fw-bold">${{ cuadre_taller.mo_sin_tecnico|floatformat:2 }}</td></tr>
-                <tr><td>Repuestos y otros cargos de las órdenes</td><td class="text-end fw-bold">${{ cuadre_taller.repuestos|floatformat:2 }}</td></tr>
-                <tr class="table-light"><td class="fw-bold">Total taller (igual que el dashboard)</td><td class="text-end fw-bold">${{ cuadre_taller.total|floatformat:2 }}</td></tr>
+                <tr class="table-light"><td class="fw-bold">Taller (igual que el dashboard)</td><td class="text-end fw-bold">${{ cuadre_taller.mano_obra|floatformat:2 }}</td></tr>
+                <tr><td class="text-muted">Repuestos de esas órdenes (almacén, no cuentan)</td><td class="text-end text-muted">${{ cuadre_taller.repuestos|floatformat:2 }}</td></tr>
             </table>
+            <div class="text-muted small mt-3">Las tarjetas de abajo suman <strong>${{ cuadre_taller.suma_tarjetas|floatformat:2 }}</strong>: lo de órdenes más <strong>${{ cuadre_taller.pos_tecnicos|floatformat:2 }}</strong> de servicios cobrados directo en el punto de venta (sin orden), que el dashboard cuenta como ventas.</div>
         </div>
     </div>
 

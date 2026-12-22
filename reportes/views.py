@@ -117,7 +117,7 @@ def dashboard_reportes(request):
         total_taller_hoy = OrdenTrabajo.objects.filter(
             estado__in=['COMPLETADO', 'ENTREGADO'],
             fecha_completado__date=hoy
-        ).aggregate(t=Sum('precio_total'))['t'] or Decimal('0')
+        ).aggregate(t=Sum('precio_mano_obra'))['t'] or Decimal('0')
 
     total_gastos_hoy = GastoDiario.objects.filter(
         fecha=hoy, aprobado=True
@@ -309,7 +309,7 @@ def reporte_ventas_completo(request):
     stats_taller = {'total': Decimal('0'), 'cantidad': 0}
     if TALLER_DISPONIBLE:
         ordenes = _ordenes_taller(fecha_inicio, fecha_fin)
-        agg = ordenes.aggregate(total=Sum('precio_total'), cantidad=Count('id'))
+        agg = ordenes.aggregate(total=Sum('precio_mano_obra'), cantidad=Count('id'))
         stats_taller = {
             'total': agg['total'] or Decimal('0'),
             'cantidad': agg['cantidad'] or 0,
@@ -559,7 +559,10 @@ def reporte_tecnicos(request):
     _mo_asig = ServicioOrden.objects.filter(orden__in=ordenes_periodo, tecnico_asignado__isnull=False
                                            ).aggregate(t=Sum('precio_servicio'))['t'] or Decimal('0')
     _mo = _agg['mo'] or Decimal('0')
+    _pos_tec = sum((r['total_facturado'] for r in resumen_tecnicos), Decimal('0')) - _mo_asig
     cuadre_taller = {
+        'pos_tecnicos': _pos_tec,
+        'suma_tarjetas': _mo_asig + _pos_tec,
         'ordenes': ordenes_periodo.count(),
         'total': _agg['tot'] or Decimal('0'),
         'mano_obra': _mo,
@@ -628,7 +631,7 @@ def reporte_tecnicos(request):
 
             ordenes_detalle = ordenes_sel.select_related('cliente').prefetch_related('servicios').order_by('-fecha_completado')
             from django.db.models.functions import TruncWeek
-            por_semana = ordenes_sel.annotate(semana=TruncWeek('fecha_completado')).values('semana').annotate(total=Sum('precio_total'),cantidad=Count('id')).order_by('semana')
+            por_semana = ordenes_sel.annotate(semana=TruncWeek('fecha_completado')).values('semana').annotate(total=Sum('precio_mano_obra'),cantidad=Count('id')).order_by('semana')
             detalle_tecnico = {
                 'tecnico': tec_sel,
                 'ordenes': ordenes_detalle,
@@ -1250,7 +1253,7 @@ def estadisticas_ventas(request):
     if TALLER_DISPONIBLE:
         try:
             ordenes = _ordenes_taller(fecha_inicio, fecha_fin)
-            agg_t = ordenes.aggregate(total=Sum('precio_total'), cantidad=Count('id'))
+            agg_t = ordenes.aggregate(total=Sum('precio_mano_obra'), cantidad=Count('id'))
             taller_stats['total'] = agg_t['total'] or Decimal('0')
             taller_stats['cantidad'] = agg_t['cantidad'] or 0
         except Exception:

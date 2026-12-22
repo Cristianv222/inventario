@@ -188,7 +188,7 @@ def dashboard(request):
         _op['taller_hoy'] = OrdenTrabajo.objects.filter(
             estado__in=['COMPLETADO', 'ENTREGADO'],
             fecha_completado__date=hoy).aggregate(
-            t=_Sum('precio_total'))['t'] or D('0')
+            t=_Sum('precio_mano_obra'))['t'] or D('0')
     except Exception:
         _op.setdefault('ordenes_abiertas', 0)
         _op.setdefault('taller_hoy', D('0'))
